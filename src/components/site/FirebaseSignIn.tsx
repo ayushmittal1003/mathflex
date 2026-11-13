@@ -118,10 +118,10 @@ export function FirebaseSignIn({ config, next, field }: { config: FirebaseWebCon
     });
   };
 
-  const checkCode = () => {
-    if (!/^\d{6}$/.test(code)) return setError("Enter the 6-digit code.");
+  const checkCode = (value = code) => {
+    if (!/^\d{6}$/.test(value)) return setError("Enter the 6-digit code.");
     return run(async () => {
-      const { user } = await confirmation.current!.confirm(code);
+      const { user } = await confirmation.current!.confirm(value);
       await finish(await user.getIdToken());
     });
   };
@@ -157,7 +157,12 @@ export function FirebaseSignIn({ config, next, field }: { config: FirebaseWebCon
         <form onSubmit={(e) => { e.preventDefault(); void checkCode(); }} className="grid gap-3">
           <label className="grid gap-1.5 text-sm font-bold">
             Enter the 6-digit code sent to +91 {phone}
-            <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="6-digit OTP" autoFocus className={field} />
+            <input value={code} onChange={(e) => {
+              // The phone's keyboard offers the code from the SMS (one-time-code); once all 6 digits are in, verify without a tap.
+              const v = e.target.value.replace(/\D/g, "").slice(0, 6);
+              setCode(v);
+              if (v.length === 6 && v !== code && !busy) void checkCode(v);
+            }} inputMode="numeric" autoComplete="one-time-code" placeholder="6-digit OTP" autoFocus className={field} />
           </label>
           <button disabled={busy} className={primary}>{busy ? "Checking…" : "Verify and continue"}</button>
           <div className="flex justify-between">
