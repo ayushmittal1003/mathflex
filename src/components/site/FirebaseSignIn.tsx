@@ -12,7 +12,7 @@ const MESSAGES: Record<string, string> = {
   "auth/code-expired": "That code has expired. Send a new one.",
   "auth/captcha-check-failed": "The security check failed. Please try again.",
   "auth/quota-exceeded": "We can't send codes right now. Please use Google or email for now.",
-  "auth/billing-not-enabled": "Mobile login isn't available right now. Please use Google or email.",
+  "auth/billing-not-enabled": "Mobile login isn't available right now. Please use email.",
   "auth/operation-not-allowed": "This sign-in option isn't available right now. Please use another.",
   "auth/popup-blocked": "Your browser blocked the Google window. Allow pop-ups and try again.",
   "auth/network-request-failed": "No connection. Check your internet and try again.",
@@ -42,8 +42,9 @@ export function freshCaptchaBox(host: HTMLElement) {
   return box;
 }
 
+// Mobile OTP only (Google sign-in is switched off for now): the number box shows straight away.
 export function FirebaseSignIn({ config, next, field }: { config: FirebaseWebConfig; next: string; field: string }) {
-  const [step, setStep] = useState<"start" | "number" | "code" | "name">("start");
+  const [step, setStep] = useState<"number" | "code" | "name">("number");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
@@ -98,13 +99,6 @@ export function FirebaseSignIn({ config, next, field }: { config: FirebaseWebCon
     }
   };
 
-  const google = () =>
-    run(async () => {
-      const { auth, api } = await firebaseAuth(config);
-      const { user } = await api.signInWithPopup(auth, new api.GoogleAuthProvider());
-      await finish(await user.getIdToken());
-    });
-
   const sendCode = () => {
     if (!/^[6-9]\d{9}$/.test(phone)) return setError("Enter your 10-digit mobile number.");
     return run(async () => {
@@ -137,24 +131,12 @@ export function FirebaseSignIn({ config, next, field }: { config: FirebaseWebCon
     return run(() => finish(idToken.current, name.trim()));
   };
 
+  if (!config.phone) return null;
   const primary = "h-12 w-full rounded-lg bg-primary text-[15px] font-bold text-primary-foreground transition hover:brightness-108 disabled:opacity-60";
-  const outline = "flex h-12 w-full items-center justify-center gap-3 rounded-lg border border-border bg-card text-[15px] font-bold text-foreground shadow-[0_1px_4px_0_rgb(0_0_0/0.06)] transition hover:bg-muted disabled:opacity-60";
   const link = "text-sm font-bold text-primary hover:underline disabled:text-muted-foreground disabled:no-underline";
 
   return (
     <div className="mt-6 grid gap-3">
-      {step === "start" && (
-        <>
-          <button type="button" onClick={google} disabled={busy} className={outline}>
-            <svg className="size-[18px]" viewBox="0 0 24 24" aria-hidden><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-5 3.4-8.5z" /><path fill="#34A853" d="M12 23.5c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.3 1.1-3.9 1.1-3 0-5.5-2-6.4-4.7H1.8v3A11.5 11.5 0 0 0 12 23.5z" /><path fill="#FBBC05" d="M5.6 14.2a6.9 6.9 0 0 1 0-4.4v-3H1.8a11.5 11.5 0 0 0 0 10.4l3.8-3z" /><path fill="#EA4335" d="M12 5.1c1.7 0 3.2.6 4.4 1.7l3.3-3.3A11.5 11.5 0 0 0 1.8 6.8l3.8 3C6.5 7.1 9 5.1 12 5.1z" /></svg>
-            Continue with Google
-          </button>
-          {config.phone && (
-            <button type="button" onClick={() => { setError(""); setStep("number"); }} disabled={busy} className={outline}>Continue with mobile number</button>
-          )}
-        </>
-      )}
-
       {step === "number" && (
         <form onSubmit={(e) => { e.preventDefault(); void sendCode(); }} className="grid gap-3">
           <label className="grid gap-1.5 text-sm font-bold">
@@ -165,7 +147,6 @@ export function FirebaseSignIn({ config, next, field }: { config: FirebaseWebCon
             </span>
           </label>
           <button disabled={busy} className={primary}>{busy ? "Sending…" : "Send OTP"}</button>
-          <button type="button" onClick={() => { setError(""); setStep("start"); }} className={link}>Use another way</button>
           <p className="text-xs leading-[1.5] text-muted-foreground">
             We use Google Firebase to send your code by SMS, so your number is shared with Google. By continuing you agree to our <Link href="/terms" className="underline">terms</Link> and <Link href="/privacy" className="underline">privacy policy</Link>.
           </p>
