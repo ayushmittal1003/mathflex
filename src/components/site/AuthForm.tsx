@@ -29,6 +29,7 @@ const GOOGLE_ERRORS: Record<string, string> = {
 export function AuthForm({ mode, next, panel, paused = false, firebase = null, error }: { mode: "login" | "signup"; next: string; panel?: AuthPanel; paused?: boolean; firebase?: FirebaseWebConfig | null; error?: string }) {
   const [state, action, pending] = useActionState<AuthState, FormData>(mode === "login" ? login : signup, undefined);
   const isSignup = mode === "signup";
+  const staffLogin = next.startsWith("/admin");
   const field = "h-12 w-full rounded-lg border border-input bg-card px-3.5 text-base text-foreground outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/25";
   const q = `?next=${encodeURIComponent(next)}`;
 
@@ -53,9 +54,9 @@ export function AuthForm({ mode, next, panel, paused = false, firebase = null, e
             {error && GOOGLE_ERRORS[error] && (
               <p role="alert" className="mt-6 rounded-lg bg-bad/8 px-3.5 py-2.5 text-sm font-semibold text-foreground">{GOOGLE_ERRORS[error]}</p>
             )}
-            {!(isSignup && paused) && firebase?.phone && (
+            {!(isSignup && paused) && firebase && (firebase.phone || staffLogin) && (
               <>
-                <FirebaseSignIn config={firebase} next={next} field={field} />
+                <FirebaseSignIn config={firebase} next={next} field={field} google={staffLogin} />
                 <div className="mt-5 flex items-center gap-3 text-xs font-bold uppercase tracking-[0.08em] text-muted-foreground" aria-hidden>
                   <span className="h-px flex-1 bg-border" />or use email<span className="h-px flex-1 bg-border" />
                 </div>
