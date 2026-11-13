@@ -18,7 +18,7 @@ export async function alertNewLead(lead: AlertLead, siteUrl: string) {
     [LEAD_CLASS_LABEL[lead.classLevel], LEAD_GOAL_LABEL[lead.goal]].filter(Boolean).join(" · "),
     lead.weakAreas.length ? `Weak: ${lead.weakAreas.join(", ")}` : "",
     lead.callTime ? `Call: ${LEAD_TIME_LABEL[lead.callTime] ?? lead.callTime}` : "",
-    `From: ${lead.channel === "meta_form" ? "Instagram/Facebook lead form" : "website form"}${lead.utmCampaign ? ` · ${lead.utmCampaign}` : lead.utmSource ? ` · ${lead.utmSource}` : ""}`,
+    `From: ${lead.channel === "meta_form" ? "Instagram/Facebook lead form" : lead.channel === "otp" ? "login OTP request (may not have finished sign-up)" : "website form"}${lead.utmCampaign ? ` · ${lead.utmCampaign}` : lead.utmSource ? ` · ${lead.utmSource}` : ""}`,
   ].filter(Boolean);
   const body = (chat: string) => JSON.stringify({
     chat_id: chat,

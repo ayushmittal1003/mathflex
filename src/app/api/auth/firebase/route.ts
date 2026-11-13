@@ -62,6 +62,8 @@ export async function POST(req: Request) {
   }
 
   await claimGuestOrders(user.id, proof, sessionGuestId);
+  // A number saved as a lead when its OTP was asked for: mark that sign-up as finished.
+  if (who.provider === "phone") await db.lead.updateMany({ where: { phone: who.phone, channel: "otp", userId: null }, data: { userId: user.id, name: user.name } });
   await createSession(user.id, user.role);
   await trackServer(isNew ? "sign_up" : "login", user.id, who.provider === "google" ? "google" : "mobile");
   const dest = safeNext(body.next);

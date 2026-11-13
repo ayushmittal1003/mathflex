@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { readAdSource } from "@/lib/ad-source";
 import Link from "next/link";
 import confetti from "canvas-confetti";
 import { ArrowLeft, ArrowRight, BookOpenCheck, Clock3, GraduationCap, Loader2, Moon, RotateCcw, Sun, Sunrise, Target, Trophy } from "lucide-react";
@@ -31,24 +32,6 @@ const TIMES: { v: Exclude<CallTime, "">; t: string; d: string; icon: typeof Sun 
 ];
 const STEPS = ["Your class", "Your goal", "Weak areas", "Your details"];
 
-// Ad tags from the landing URL; the site tracker keeps the first page's tags for the session.
-function readSource() {
-  try {
-    const q = new URLSearchParams(location.search);
-    const entry = JSON.parse(sessionStorage.getItem("mf-entry") ?? "{}") as { source?: string; medium?: string; campaign?: string };
-    const pick = (k: string) => q.get(k)?.slice(0, 150) || undefined;
-    return {
-      utmSource: pick("utm_source") ?? entry.source,
-      utmMedium: pick("utm_medium") ?? entry.medium,
-      utmCampaign: pick("utm_campaign") ?? entry.campaign,
-      utmContent: pick("utm_content"),
-      fbclid: q.get("fbclid")?.slice(0, 500) || undefined,
-      landingPath: `${location.pathname}${location.search}`.slice(0, 300),
-    };
-  } catch {
-    return {};
-  }
-}
 
 // Four short steps, one question each: tapping a card moves on by itself, the last step asks for
 // contact details. Saved as a lead for the team to call (Admin → Leads).
@@ -64,12 +47,12 @@ export function EnquiryForm({ promise, whatsapp }: { promise: string; whatsapp: 
   const [error, setError] = useState<{ text: string; field?: string } | null>(null);
   const [done, setDone] = useState(false);
   const [sending, start] = useTransition();
-  const source = useRef<ReturnType<typeof readSource>>({});
+  const source = useRef<ReturnType<typeof readAdSource>>({});
   const heading = useRef<HTMLHeadingElement>(null);
   const started = useRef(false);
   const openedAt = useRef(0);
 
-  useEffect(() => { source.current = readSource(); openedAt.current = Date.now(); }, []);
+  useEffect(() => { source.current = readAdSource(); openedAt.current = Date.now(); }, []);
   // Move focus to each new question so keyboard and screen-reader users follow along.
   useEffect(() => { if (started.current) heading.current?.focus({ preventScroll: true }); }, [step, done]);
 

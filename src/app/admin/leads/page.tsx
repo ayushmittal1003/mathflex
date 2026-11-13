@@ -112,7 +112,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                       <span className="text-base font-bold">{l.name}</span>
                       <Badge tone={TONE[l.status]}>{LEAD_STATUS_LABEL[l.status]}</Badge>
                       {l.channel === "meta_form" && <Badge tone="brand">{l.utmSource === "fb" ? "Facebook" : "Instagram"} lead form</Badge>}
-                      {l.userId && <Badge tone="brand">Has an account</Badge>}
+                      {l.channel === "otp" && <Badge tone={l.userId ? "brand" : "gold"}>{l.userId ? "Login OTP · finished sign-up" : "Login OTP · sign-up not finished"}</Badge>}
+                      {l.userId && l.channel !== "otp" && <Badge tone="brand">Has an account</Badge>}
                     </div>
                     <p className="mt-1 text-sm">{l.phone}{l.email && ` · ${l.email}`}</p>
                     <p className="mt-1 text-xs text-muted">

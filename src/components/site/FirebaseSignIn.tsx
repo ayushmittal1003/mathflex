@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { ConfirmationResult, RecaptchaVerifier } from "firebase/auth";
 import type { FirebaseWebConfig } from "@/lib/firebase";
+import { noteOtpRequest } from "@/app/actions/otp-lead";
+import { readAdSource } from "@/lib/ad-source";
+import { track } from "@/lib/track";
 
 // Plain-language messages for the Firebase errors a student can actually hit.
 const MESSAGES: Record<string, string> = {
@@ -67,6 +70,8 @@ export function FirebaseSignIn({ config, next, field, google: googleOn = false }
 
   const showError = (e: unknown) => {
     const c = (e as { code?: string }).code ?? "";
+    // Shows in Admin → Analytics → Events, so failing SMS or codes can be spotted.
+    track("otp_error", c || "unknown");
     if (!SILENT.has(c)) setError(firebaseMessage(e));
   };
 
@@ -109,6 +114,8 @@ export function FirebaseSignIn({ config, next, field, google: googleOn = false }
 
   const sendCode = () => {
     if (!/^[6-9]\d{9}$/.test(phone)) return setError("Enter your 10-digit mobile number.");
+    // Saved for a call-back even if the SMS fails or the code is never typed in.
+    void noteOtpRequest({ phone, source: readAdSource() }).catch(() => {});
     return run(async () => {
       const { auth, api } = await firebaseAuth(config);
       try {
@@ -117,6 +124,7 @@ export function FirebaseSignIn({ config, next, field, google: googleOn = false }
         setCode("");
         setStep("code");
         setWait(RESEND_AFTER);
+        track("otp_sent");
       } catch (e) {
         // A used or failed check can't be reused; the next try builds a new one.
         verifier.current?.clear();
@@ -130,6 +138,7 @@ export function FirebaseSignIn({ config, next, field, google: googleOn = false }
     if (!/^\d{6}$/.test(value)) return setError("Enter the 6-digit code.");
     return run(async () => {
       const { user } = await confirmation.current!.confirm(value);
+      track("otp_verified");
       await finish(await user.getIdToken());
     });
   };
