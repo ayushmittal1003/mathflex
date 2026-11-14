@@ -16,6 +16,7 @@ Every new or changed public page must follow this file. It describes what the co
 | `/start` | no (`noindex, follow`) | no | none | Landing page for Instagram ads (pick a chapter and pay). `buildMetadata({ noindex: true })` |
 | `/enquiry` | no (`noindex, follow`) | no | none | Landing page for paid ads (lead form). Set with `buildMetadata({ noindex: true })` |
 | `/free-practice` | **no, for now** | no | none | Hard-coded `noindex: true` in its `page.tsx` |
+| `/arena`, `/arena/*` (Brain Arena games, leaderboard, stats, results) | no (`noindex, follow`) | no | none | Personal/interactive pages: `privateMetadata()`. Game screens need a login |
 | `/leaderboard`, `/login`, `/signup`, `/my-learning`, `/profile`, `/plans`, `/practice*`, `/learn/*`, `/checkout`, `/cart`, `/payment/*`, `/invite/*` | no (`noindex, follow`) | no | none | Use `privateMetadata()`. **Never block these in robots.txt**: a blocked page can't show its noindex |
 | `/admin` | no | no | none | `robots.txt` disallows it. The `X-Robots-Tag` header still has to be added in config (Ayush list) |
 | `/api/*` | no | no | none | Disallowed in `robots.txt` |

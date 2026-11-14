@@ -14,6 +14,7 @@ export const PERMISSIONS = {
   orders: "Orders & payments",
   students: "Students",
   leads: "Leads & enquiries",
+  arena: "Brain Arena",
   access: "Grant & revoke access",
   mentorship: "Mentorship calls",
   flexcare: "MathMate chatbot",
@@ -29,7 +30,7 @@ const ALL = Object.keys(PERMISSIONS) as Permission[];
 
 export const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = {
   ADMIN: ALL,
-  EDITOR: ["dashboard", "content", "questions", "courses", "banners", "flexcare", "video"],
+  EDITOR: ["dashboard", "content", "questions", "courses", "banners", "flexcare", "video", "arena"],
   SUPPORT: ["dashboard", "students", "leads", "access", "orders", "mentorship", "flexcare"],
 };
 

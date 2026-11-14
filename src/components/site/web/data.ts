@@ -95,7 +95,7 @@ export async function getSiteNavProps(
   const f = settings.features;
   return {
     user: user ? { name: user.name, email: accountContact(user.email), avatarColor: user.avatarColor, isStaff: isStaff(user.role), xp: user.xp, streak: user.streak, planSummary } : null,
-    features: { leaderboard: f.leaderboard, practice: f.practice, referAndEarn: f.referAndEarn, bookCall: f.mentorshipUpsell && settings.home.bookCallInHeader },
+    features: { leaderboard: f.leaderboard, practice: f.practice, referAndEarn: f.referAndEarn, bookCall: f.mentorshipUpsell && settings.home.bookCallInHeader, arena: settings.arena.enabled },
     contact: { whatsapp: settings.whatsappNumber, email: settings.supportEmail },
   };
 }

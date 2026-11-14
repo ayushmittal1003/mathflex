@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CloseX, useSwipeDown } from "./BottomSheet";
 import { useFocusTrap } from "./useFocusTrap";
-import { BookOpen, CalendarClock, Flame, Gift, GraduationCap, Home, LayoutGrid, LogOut, Mail, MessageCircle, PlayCircle, Shield, ShoppingBag, Target, Trophy, User } from "lucide-react";
+import { BookOpen, CalendarClock, Flame, Gift, GraduationCap, Home, LayoutGrid, LogOut, Mail, MessageCircle, PlayCircle, Shield, ShoppingBag, Target, Trophy, User, Zap } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { useCart } from "../cart-store";
 import { SiteLogo } from "./SiteLogo";
@@ -12,11 +12,11 @@ import { useCartDrawer } from "./CartDrawer";
 import { button, cx, tone } from "./ui";
 
 export type SiteNavUser = { name: string; email: string; avatarColor: string; isStaff: boolean; xp: number; streak: number; planSummary: string | null } | null;
-type Features = { leaderboard: boolean; practice: boolean; referAndEarn: boolean; bookCall?: boolean };
+type Features = { leaderboard: boolean; practice: boolean; referAndEarn: boolean; bookCall?: boolean; arena?: boolean };
 type Contact = { whatsapp: string; email: string };
 
 // Pages whose hero has no wash (design.md §3.1): the nav sits on white there.
-const PLAIN_HEADER = ["/leaderboard", "/contact", "/faq", "/terms", "/privacy", "/refund-policy", "/blog", "/free-practice", "/my-learning", "/practice", "/profile", "/plans"];
+const PLAIN_HEADER = ["/arena", "/leaderboard", "/contact", "/faq", "/terms", "/privacy", "/refund-policy", "/blog", "/free-practice", "/my-learning", "/practice", "/profile", "/plans"];
 
 // design.md §3.2: logo · dark segmented nav · actions. Below 1024px the segmented nav and
 // auth buttons hide and a dark hamburger opens a drop-down panel.
@@ -56,7 +56,8 @@ export function SiteNav({ user, features, contact }: { user: SiteNavUser; featur
     { href: "/", label: "Home" },
     { href: "/chapters", label: "Chapters" },
     { href: "/courses", label: "Courses" },
-    ...(features.leaderboard ? [{ href: "/leaderboard", label: "Leaderboard" }] : []),
+    // Brain Arena takes the Leaderboard slot (it has its own boards); Leaderboard stays in the menus.
+    ...(features.arena ? [{ href: "/arena", label: "Brain Arena" }] : features.leaderboard ? [{ href: "/leaderboard", label: "Leaderboard" }] : []),
     ...(user
       ? [{ href: "/my-learning", label: "My Learning" }, ...(features.practice ? [{ href: "/practice", label: "Practice" }] : [])]
       : []),
@@ -244,6 +245,7 @@ function AccountMenu({ user, features, contact, onNavigate, compact = false }: {
             <Link href="/chapters" className={item}><BookOpen className={icon} /> All chapters</Link>
             <Link href="/courses" className={item}><GraduationCap className={icon} /> Complete courses</Link>
             {features.practice && <Link href="/practice" className={item}><Target className={icon} /> Practice Q bank</Link>}
+            {features.arena && <Link href="/arena" className={item}><Zap className={icon} /> Brain Arena</Link>}
             {features.leaderboard && <Link href="/leaderboard" className={item}><Trophy className={icon} /> Leaderboard</Link>}
             {rule}
           </>
@@ -320,6 +322,7 @@ function MoreSheet({ user, features, contact, onClose }: { user: SiteNavUser; fe
   const links = [
     { href: "/courses", label: "Complete courses", sub: "Every chapter, one price" },
     { href: "/pricing", label: "Pricing", sub: "Chapters and courses" },
+    ...(features.arena ? [{ href: "/arena", label: "Brain Arena", sub: "Maths speed games" }] : []),
     ...(features.leaderboard ? [{ href: "/leaderboard", label: "Leaderboard", sub: "This week's top students" }] : []),
     { href: "/free-practice", label: "Free practice", sub: "Easy to hard sets" },
     { href: "/jee-exam", label: "JEE 2027 exam guide", sub: "Dates, pattern, syllabus" },

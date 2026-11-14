@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { db } from "./db";
 import { faqGroups, homeFaqs, instructor } from "./site-content";
+import { DEFAULT_ARENA } from "./arena/catalog";
 
 // Every admin-tunable knob with its default. The admin Settings page edits these;
 // anything not yet saved in the DB falls back to the value here.
@@ -142,6 +143,10 @@ export const DEFAULT_SETTINGS = {
     // Free-text facts the bot should know (timings, policies, announcements). Q&A pairs live in the FAQ list.
     knowledge: "",
   },
+
+  // Brain Arena (/arena): which games are on, their options, scoring, XP and the Daily Challenge.
+  // Edited on Admin → Brain Arena.
+  arena: DEFAULT_ARENA,
 };
 
 export type Settings = typeof DEFAULT_SETTINGS;

@@ -103,6 +103,7 @@ model User {
   auditLogs    AuditLog[]
   invitesSent  StaffInvite[]
   rewardClaims RewardClaim[]
+  arenaSessions ArenaSession[]
 }
 
 // A student asking for a milestone reward. The team fulfils it by hand and marks it sent.
@@ -601,4 +602,41 @@ model Lead {
 
   @@index([status, createdAt])
   @@index([phone])
+}
+
+// One Brain Arena game. The browser makes the questions from `seed`; when the game ends the server
+// re-creates them, grades every answer itself and checks the timing, so scores and XP can't be
+// typed in from the browser. Unfinished rows are games that were closed or ran out of time.
+model ArenaSession {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game          String // "speed", "multiply", ..., "mixed", or "c-<custom set id>"
+  difficulty    String // BEGINNER | INTERMEDIATE | ADVANCED | EXPERT
+  durationSec   Int
+  format        String // INPUT | MCQ
+  questionLimit Int // 0 = until the timer ends
+  seed          Int
+  // The day (IST, "2026-11-14") for the Daily Challenge; one official attempt per student per day.
+  daily         String?
+  classLevel    Int? // the student's class when they played, for the class leaderboards
+  startedAt     DateTime  @default(now())
+  finishedAt    DateTime?
+  score         Int       @default(0)
+  correct       Int       @default(0)
+  wrong         Int       @default(0)
+  skipped       Int       @default(0)
+  bestRun       Int       @default(0)
+  avgMs         Int       @default(0)
+  fastestMs     Int?
+  accuracy      Float     @default(0)
+  xpEarned      Int       @default(0)
+  personalBest  Boolean   @default(false)
+  // Per question: text, answer, what was given, right/wrong, time, topic, points (for the analysis).
+  answers       Json?
+
+  @@unique([userId, daily])
+  @@index([userId, game, finishedAt])
+  @@index([finishedAt])
+  @@index([daily, score])
 }

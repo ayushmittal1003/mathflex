@@ -439,3 +439,37 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* Brain Arena: the Mathflex look (site tokens), with a few arena-only names so the game code
+   reads clearly. --a-blue/--a-violet are the brand gradient ends (white text passes on both). */
+.arena {
+  color-scheme: light;
+  --a-bg: color-mix(in oklab, var(--muted) 55%, var(--card));
+  --a-panel: var(--card);
+  --a-panel-2: var(--muted);
+  --a-line: var(--border);
+  --a-text: var(--foreground);
+  --a-muted: var(--muted-foreground);
+  --a-blue: var(--primary);
+  --a-violet: oklch(0.6 0.2 38);
+  --a-cyan: var(--primary);
+  --a-ok: var(--ok);
+  --a-bad: var(--destructive);
+  --a-gold: oklch(0.58 0.14 70);
+  --a-soft: color-mix(in oklab, var(--foreground) 6%, transparent);
+  background: var(--a-bg);
+  color: var(--a-text);
+}
+.arena :where(a, button, input, select, [tabindex]):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.arena-grid {
+  background-image: linear-gradient(rgb(0 0 0 / 0.035) 1px, transparent 1px), linear-gradient(90deg, rgb(0 0 0 / 0.035) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+@keyframes arena-ok { 0% { box-shadow: 0 0 0 0 rgb(52 211 153 / 0.55); } 100% { box-shadow: 0 0 0 18px rgb(52 211 153 / 0); } }
+@keyframes arena-bad { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+@keyframes arena-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes arena-count { from { opacity: 0; transform: scale(1.6); } 30% { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.85); } }
+.animate-arena-ok { animation: arena-ok 0.45s ease-out; }
+.animate-arena-bad { animation: arena-bad 0.3s ease-in-out; }
+.animate-arena-in { animation: arena-in 0.22s ease-out both; }
+.animate-arena-count { animation: arena-count 0.95s ease-out both; }
