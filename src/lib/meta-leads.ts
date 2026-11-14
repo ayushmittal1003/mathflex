@@ -97,7 +97,10 @@ async function graph<T>(path: string, init?: RequestInit): Promise<{ ok: true; d
   try {
     const res = await fetch(`${GRAPH}${path}`, { ...init, signal: AbortSignal.timeout(10000) });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: (json as { error?: { message?: string } }).error?.message ?? `HTTP ${res.status}` };
+    if (!res.ok) {
+      const e = (json as { error?: { message?: string; code?: number; error_subcode?: number } }).error;
+      return { ok: false, error: e?.message ? `${e.message}${e.code ? ` (code ${e.code}${e.error_subcode ? `/${e.error_subcode}` : ""})` : ""}` : `HTTP ${res.status}` };
+    }
     return { ok: true, data: json as T };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
@@ -156,4 +159,26 @@ export async function syncMetaLeads(): Promise<{ added: number; seen: number; er
     }
   }
   return { added, seen };
+}
+
+// ---- What Meta says about META_PAGE_TOKEN (shown in Admin → Leads when a call fails) ----
+// Uses the app's own credentials (app id + META_APP_SECRET), so it works even when the token itself is refused.
+export async function describeMetaToken(): Promise<string> {
+  const token = process.env.META_PAGE_TOKEN, secret = process.env.META_APP_SECRET;
+  if (!token || !secret) return "META_PAGE_TOKEN or META_APP_SECRET isn't set.";
+  const appId = process.env.META_APP_ID || "1176709304785415";
+  type Debug = { data: { is_valid?: boolean; app_id?: string; type?: string; issued_at?: number; expires_at?: number; scopes?: string[]; error?: { message?: string } } };
+  const r = await graph<Debug>(`/debug_token?input_token=${encodeURIComponent(token)}&access_token=${encodeURIComponent(`${appId}|${secret}`)}`);
+  if (!r.ok) return `Meta wouldn't check the token: ${r.error}`;
+  const d = r.data.data;
+  const day = (t?: number) => (t ? new Date(t * 1000).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "never");
+  return [
+    `Token in use: ${d.is_valid ? "valid" : "NOT valid"}`,
+    d.type && `type ${d.type}`,
+    `made ${day(d.issued_at)}`,
+    `expires ${d.expires_at ? day(d.expires_at) : "never"}`,
+    d.app_id && d.app_id !== appId && `belongs to another app (${d.app_id})`,
+    `permissions: ${d.scopes?.join(", ") || "none"}`,
+    d.error?.message && `problem: ${d.error.message}`,
+  ].filter(Boolean).join(" · ");
 }

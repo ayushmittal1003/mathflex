@@ -967,16 +967,18 @@ export async function setChatbotOn(on: boolean) {
 // Admin → Leads: subscribe the Facebook Page(s) to the app so Instant Form leads reach /api/meta/leads.
 export async function fetchMissedMetaLeads() {
   const me = await requireStaff("leads");
-  const { syncMetaLeads } = await import("@/lib/meta-leads");
+  const { syncMetaLeads, describeMetaToken } = await import("@/lib/meta-leads");
   const r = await syncMetaLeads();
+  if (r.error) r.error = `${r.error}||${await describeMetaToken()}`;
   await audit(me, "settings.update", `Fetched missed Meta leads: ${r.added} added of ${r.seen}${r.error ? ` (${r.error})` : ""}`, { entity: "settings" });
   redirect(`/admin/leads?${new URLSearchParams({ meta: r.error ? `error:${r.error}` : `sync:${r.added}:${r.seen}` })}`);
 }
 
 export async function connectMetaPages() {
   const me = await requireStaff("leads");
-  const { metaPageLinks } = await import("@/lib/meta-leads");
+  const { metaPageLinks, describeMetaToken } = await import("@/lib/meta-leads");
   const r = await metaPageLinks(true);
+  if (r.error || r.pages.some((p) => !p.linked)) r.error = `${r.error ?? r.pages.map((p) => `${p.name}: ${p.error ?? "not linked"}`).join("; ")}||${await describeMetaToken()}`;
   await audit(me, "settings.update", `Connected Facebook Page lead forms: ${r.pages.map((p) => `${p.name} ${p.linked ? "linked" : "not linked"}`).join(", ") || r.error}`, { entity: "settings" });
   const q = new URLSearchParams({ meta: r.error ? `error:${r.error}` : r.pages.map((p) => `${p.linked ? "ok" : "no"}:${p.name}${p.error ? ` (${p.error})` : ""}`).join("|") });
   redirect(`/admin/leads?${q}`);

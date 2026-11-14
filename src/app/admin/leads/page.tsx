@@ -72,7 +72,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           <p className="text-sm text-muted">Press <b>Connect Facebook Page</b> once (and again any time you&apos;re unsure). It links your Page to the lead webhook, so every Instant Form lead lands here and in Telegram.</p>
         ) : meta.startsWith("error:") ? (
           <div className="space-y-2 rounded-xl bg-bad/10 p-3 text-sm text-bad">
-            <p className="font-semibold">Meta said: {meta.slice(6)}</p>
+            <p className="font-semibold">Meta said: {meta.slice(6).split("||")[0]}</p>
+            {meta.includes("||") && <p className="rounded-lg bg-card/70 p-2 font-mono text-xs text-foreground">{meta.split("||")[1]}</p>}
             <p>Until this is fixed, new lead-form leads arrive without name and phone (marked &quot;details not loaded&quot;). Check the token at developers.facebook.com/tools/debug/accesstoken, make a new one if needed, update META_PAGE_TOKEN in Vercel, then press Fetch missed leads.</p>
           </div>
         ) : meta.startsWith("sync:") ? (
