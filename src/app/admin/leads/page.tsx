@@ -8,7 +8,7 @@ import { LEAD_CLASS_LABEL, LEAD_GOAL_LABEL, LEAD_STATUS_LABEL, LEAD_TIME_LABEL }
 import { instructorNames } from "@/lib/site-content";
 import { Badge, Card, Field, PageHeader, Stat, SubmitButton, Toggle } from "@/components/admin/ui";
 import type { LeadStatus } from "@/generated/prisma/enums";
-import { connectMetaPages, saveEnquirySettings, updateLead } from "../actions";
+import { connectMetaPages, fetchMissedMetaLeads, saveEnquirySettings, updateLead } from "../actions";
 
 export const metadata = { title: "Leads" };
 
@@ -65,13 +65,18 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         <p className="mt-2 text-xs text-muted">Each form sent also reaches Meta as a <b>Lead</b>, so you can pick “Leads” as the ad goal.{!e.enabled && " The form is switched off below, so visitors see a WhatsApp button instead."}</p>
       </Card>
 
-      <Card title="Instagram & Facebook lead forms" action={<form action={connectMetaPages}><SubmitButton>{metaReady ? "Connect Facebook Page" : "Not set up"}</SubmitButton></form>}>
+      <Card title="Instagram & Facebook lead forms" action={metaReady ? <div className="flex flex-wrap gap-2"><form action={fetchMissedMetaLeads}><SubmitButton>Fetch missed leads</SubmitButton></form><form action={connectMetaPages}><SubmitButton>Connect Facebook Page</SubmitButton></form></div> : <span className="text-sm text-muted">Not set up</span>}>
         {!metaReady ? (
           <p className="text-sm text-muted">Add META_APP_SECRET, META_PAGE_TOKEN and META_LEADS_VERIFY_TOKEN in Vercel, redeploy, then press Connect.</p>
         ) : !meta ? (
           <p className="text-sm text-muted">Press <b>Connect Facebook Page</b> once (and again any time you&apos;re unsure). It links your Page to the lead webhook, so every Instant Form lead lands here and in Telegram.</p>
         ) : meta.startsWith("error:") ? (
-          <p className="rounded-xl bg-bad/10 p-3 text-sm font-semibold text-bad">Couldn&apos;t connect: {meta.slice(6)}</p>
+          <div className="space-y-2 rounded-xl bg-bad/10 p-3 text-sm text-bad">
+            <p className="font-semibold">Meta said: {meta.slice(6)}</p>
+            <p>Until this is fixed, new lead-form leads arrive without name and phone (marked &quot;details not loaded&quot;). Check the token at developers.facebook.com/tools/debug/accesstoken, make a new one if needed, update META_PAGE_TOKEN in Vercel, then press Fetch missed leads.</p>
+          </div>
+        ) : meta.startsWith("sync:") ? (
+          <p className="rounded-xl bg-ok/10 p-3 text-sm font-semibold text-ok">Checked {meta.split(":")[2]} leads on Meta; {meta.split(":")[1]} were missing and are now added below.</p>
         ) : (
           <ul className="space-y-1 text-sm">
             {meta.split("|").map((m) => (
@@ -120,6 +125,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                       {[LEAD_CLASS_LABEL[l.classLevel] ?? l.classLevel, LEAD_GOAL_LABEL[l.goal] ?? l.goal].filter(Boolean).join(" · ") || "Class not asked"} · Call: {LEAD_TIME_LABEL[l.callTime] ?? "Any time"}
                     </p>
                     {l.weakAreas.length > 0 && <p className="mt-1 text-xs"><span className="text-muted">Weak areas:</span> {l.weakAreas.join(", ")}</p>}
+                    {l.message && <p className="mt-1 max-w-[640px] text-xs"><span className="text-muted">Note:</span> {l.message}</p>}
                     <p className="mt-1 text-xs text-muted">
                       {when(l.createdAt)} ({ago(l.createdAt, now)}){l.utmSource || l.utmCampaign ? ` · from ${[l.utmSource, l.utmCampaign, l.utmContent].filter(Boolean).join(" / ")}` : l.fbclid ? " · from a Meta ad" : " · direct"}
                     </p>

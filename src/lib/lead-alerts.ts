@@ -14,7 +14,7 @@ export async function alertNewLead(lead: AlertLead, siteUrl: string) {
   const digits = lead.phone.replace(/\D/g, "");
   const lines = [
     `🔔 New lead: ${lead.name}`,
-    `📞 ${lead.phone}`,
+    lead.phone ? `📞 ${lead.phone}` : "📞 Number not loaded: open Meta Business Suite → Leads Center",
     [LEAD_CLASS_LABEL[lead.classLevel], LEAD_GOAL_LABEL[lead.goal]].filter(Boolean).join(" · "),
     lead.weakAreas.length ? `Weak: ${lead.weakAreas.join(", ")}` : "",
     lead.callTime ? `Call: ${LEAD_TIME_LABEL[lead.callTime] ?? lead.callTime}` : "",
@@ -23,7 +23,7 @@ export async function alertNewLead(lead: AlertLead, siteUrl: string) {
   const body = (chat: string) => JSON.stringify({
     chat_id: chat,
     text: lines.join("\n"),
-    reply_markup: { inline_keyboard: [[{ text: "WhatsApp", url: `https://wa.me/${digits}` }, { text: "Open in admin", url: `${siteUrl}/admin/leads?q=${encodeURIComponent(digits.slice(-10))}` }]] },
+    reply_markup: { inline_keyboard: [digits ? [{ text: "WhatsApp", url: `https://wa.me/${digits}` }, { text: "Open in admin", url: `${siteUrl}/admin/leads?q=${encodeURIComponent(digits.slice(-10))}` }] : [{ text: "Open in admin", url: `${siteUrl}/admin/leads` }]] },
   });
   await Promise.all(chats.map(async (chat) => {
     try {

@@ -33,36 +33,53 @@ const classOf = (l: MetaLead) => {
   return "";
 };
 
+const LEAD_FIELDS = "id,created_time,field_data,ad_name,adset_name,campaign_name,form_id,platform";
+const PLACEHOLDER = "Instagram lead (details not loaded)";
+
+// Saves (or completes) one lead. Returns true when something new reached Admin → Leads.
+async function storeMetaLead(l: MetaLead, alert: boolean) {
+  const existing = await db.lead.findUnique({ where: { externalId: l.id }, select: { id: true, phone: true } });
+  if (existing?.phone) return false;
+  const name = field(l, "full_name") || [field(l, "first_name"), field(l, "last_name")].filter(Boolean).join(" ") || "Instagram lead";
+  const platform = l.platform === "ig" ? "ig" : l.platform === "fb" ? "fb" : l.platform || "meta";
+  const data = {
+    name: name.slice(0, 80),
+    phone: phoneOf(field(l, "phone_number", "phone")),
+    email: field(l, "email").toLowerCase().slice(0, 254),
+    classLevel: classOf(l),
+    goal: "",
+    channel: "meta_form",
+    externalId: l.id,
+    utmSource: platform,
+    utmMedium: "lead_form",
+    utmCampaign: l.campaign_name?.slice(0, 150) ?? null,
+    utmContent: l.ad_name?.slice(0, 150) ?? null,
+    landingPath: `Instant Form ${l.form_id ?? ""}`.trim(),
+    message: "",
+    ...(l.created_time ? { createdAt: new Date(l.created_time) } : {}),
+  };
+  const lead = existing ? await db.lead.update({ where: { id: existing.id }, data }) : await db.lead.create({ data });
+  console.info(`[meta-leads] saved ${l.id} as lead ${lead.id} (${platform})`);
+  if (alert) await alertNewLead(lead, await siteUrl());
+  return true;
+}
+
+// From the webhook: Meta sends only the lead's id, so its answers are read with META_PAGE_TOKEN.
+// If Meta refuses (expired or blocked token), the lead is still saved with its id and an alert goes
+// out, so nothing disappears; "Fetch missed leads" fills in the details once the token works again.
 export async function saveMetaLead(leadgenId: string) {
   try {
-    if (await db.lead.findUnique({ where: { externalId: leadgenId }, select: { id: true } })) return;
-    const res = await fetch(`${GRAPH}/${leadgenId}?fields=created_time,field_data,ad_name,adset_name,campaign_name,form_id,platform&access_token=${encodeURIComponent(process.env.META_PAGE_TOKEN!)}`, { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) {
-      console.error(`[meta-leads] ${leadgenId}: ${res.status} ${(await res.text()).slice(0, 300)}`);
+    const res = await fetch(`${GRAPH}/${leadgenId}?fields=${LEAD_FIELDS}&access_token=${encodeURIComponent(process.env.META_PAGE_TOKEN!)}`, { signal: AbortSignal.timeout(8000) });
+    if (res.ok) {
+      await storeMetaLead((await res.json()) as MetaLead, true);
       return;
     }
-    const l = (await res.json()) as MetaLead;
-    const name = field(l, "full_name") || [field(l, "first_name"), field(l, "last_name")].filter(Boolean).join(" ") || "Instagram lead";
-    const phone = phoneOf(field(l, "phone_number", "phone"));
-    const platform = l.platform === "ig" ? "ig" : l.platform === "fb" ? "fb" : l.platform || "meta";
+    const why = ((await res.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message ?? `HTTP ${res.status}`;
+    console.error(`[meta-leads] ${leadgenId}: couldn't read details: ${why}`);
+    if (await db.lead.findUnique({ where: { externalId: leadgenId }, select: { id: true } })) return;
     const lead = await db.lead.create({
-      data: {
-        name: name.slice(0, 80),
-        phone,
-        email: field(l, "email").toLowerCase().slice(0, 254),
-        classLevel: classOf(l),
-        goal: "",
-        channel: "meta_form",
-        externalId: leadgenId,
-        utmSource: platform,
-        utmMedium: "lead_form",
-        utmCampaign: l.campaign_name?.slice(0, 150) ?? null,
-        utmContent: l.ad_name?.slice(0, 150) ?? null,
-        landingPath: `Instant Form ${l.form_id ?? ""}`.trim(),
-        ...(l.created_time ? { createdAt: new Date(l.created_time) } : {}),
-      },
+      data: { name: PLACEHOLDER, phone: "", email: "", classLevel: "", goal: "", channel: "meta_form", externalId: leadgenId, utmSource: "ig", utmMedium: "lead_form", message: `Meta refused to share the details (${why.slice(0, 200)}). Find lead ${leadgenId} in Meta Business Suite → Leads Center, or press "Fetch missed leads" once the token is fixed.` },
     });
-    console.info(`[meta-leads] saved ${leadgenId} as lead ${lead.id} (${platform})`);
     await alertNewLead(lead, await siteUrl());
   } catch (e) {
     // A duplicate externalId (two webhook calls at once) lands here too, harmlessly.
@@ -104,4 +121,39 @@ export async function metaPageLinks(subscribe: boolean): Promise<{ pages: PageLi
   }
   if (!pages.length) return { pages, error: "The token can't see any Facebook Page. In Business settings → System users, assign the Mathflex Page to the system user and generate the token again." };
   return { pages };
+}
+
+// ---- Fetch missed leads (Admin → Leads) ----
+// Reads every Instant Form on the Page(s) and saves the leads of the last 90 days that aren't here
+// yet (Meta keeps leads for 90 days). Works with a system-user token (lists its Pages) or a Page token.
+export async function syncMetaLeads(): Promise<{ added: number; seen: number; error?: string }> {
+  const token = process.env.META_PAGE_TOKEN;
+  if (!token) return { added: 0, seen: 0, error: "META_PAGE_TOKEN isn't set in Vercel." };
+  let pages: { id: string; token: string }[] = [];
+  const list = await graph<{ data: { id: string; access_token?: string }[] }>(`/me/accounts?fields=id,access_token&limit=50&access_token=${encodeURIComponent(token)}`);
+  if (list.ok && list.data.data.length) pages = list.data.data.map((p) => ({ id: p.id, token: p.access_token ?? token }));
+  else {
+    const me = await graph<{ id: string }>(`/me?fields=id&access_token=${encodeURIComponent(token)}`);
+    if (!me.ok) return { added: 0, seen: 0, error: me.error };
+    pages = [{ id: me.data.id, token }];
+  }
+  let added = 0, seen = 0;
+  const since = Math.floor(Date.now() / 1000) - 90 * 86_400;
+  for (const page of pages) {
+    const forms = await graph<{ data: { id: string }[] }>(`/${page.id}/leadgen_forms?fields=id&limit=100&access_token=${encodeURIComponent(page.token)}`);
+    if (!forms.ok) return { added, seen, error: forms.error };
+    for (const form of forms.data.data) {
+      let next: string | undefined = `/${form.id}/leads?fields=${LEAD_FIELDS}&limit=100&filtering=${encodeURIComponent(JSON.stringify([{ field: "time_created", operator: "GREATER_THAN", value: since }]))}&access_token=${encodeURIComponent(page.token)}`;
+      while (next) {
+        const r: Awaited<ReturnType<typeof graph<{ data: MetaLead[]; paging?: { next?: string } }>>> = await graph(next);
+        if (!r.ok) return { added, seen, error: r.error };
+        for (const l of r.data.data) {
+          seen++;
+          if (await storeMetaLead(l, false).catch(() => false)) added++;
+        }
+        next = r.data.paging?.next?.replace(GRAPH, "");
+      }
+    }
+  }
+  return { added, seen };
 }

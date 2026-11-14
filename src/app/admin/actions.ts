@@ -965,6 +965,14 @@ export async function setChatbotOn(on: boolean) {
 }
 
 // Admin → Leads: subscribe the Facebook Page(s) to the app so Instant Form leads reach /api/meta/leads.
+export async function fetchMissedMetaLeads() {
+  const me = await requireStaff("leads");
+  const { syncMetaLeads } = await import("@/lib/meta-leads");
+  const r = await syncMetaLeads();
+  await audit(me, "settings.update", `Fetched missed Meta leads: ${r.added} added of ${r.seen}${r.error ? ` (${r.error})` : ""}`, { entity: "settings" });
+  redirect(`/admin/leads?${new URLSearchParams({ meta: r.error ? `error:${r.error}` : `sync:${r.added}:${r.seen}` })}`);
+}
+
 export async function connectMetaPages() {
   const me = await requireStaff("leads");
   const { metaPageLinks } = await import("@/lib/meta-leads");
