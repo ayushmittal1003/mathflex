@@ -50,6 +50,8 @@ export const DEFAULT_SETTINGS = {
     marquee: true,
     signupOpen: true,
     practice: true, // chapter-wise question bank + practice analytics
+    performance: true, // /performance: deep analytics (heatmap, mastery, JEE readiness, speed, habits)
+    quests: true, // daily goal + weekly quests that pay XP (on /performance and My Learning)
   },
 
   // JEE marking scheme used to score practice (defaults follow JEE Main / Advanced).

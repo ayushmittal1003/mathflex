@@ -18,6 +18,8 @@ import { PlayIcon, posterBg } from "@/components/site/web/primitives";
 import { ChapterCard } from "@/components/site/web/ChapterCard";
 import { button, container, cx, tone } from "@/components/site/web/ui";
 import { privateMetadata } from "@/lib/seo/metadata";
+import { weeklyQuests, DAILY_GOAL } from "@/lib/quests";
+import { QuestBoard } from "@/components/site/web/performance/QuestBoard";
 
 export const metadata = privateMetadata("My Learning");
 
@@ -48,6 +50,7 @@ export default async function MyLearning() {
     db.entitlement.findMany({ where: { userId: user.id, expiresAt: { lte: new Date(now) } }, orderBy: { expiresAt: "asc" }, select: { chapterId: true, courseId: true, expiresAt: true, chapter: { select: { title: true, slug: true, price: true, isPublished: true } }, course: { select: { title: true, slug: true, price: true, isPublished: true } } } }),
   ]);
   const f = settings.features;
+  const quests = f.quests ? await weeklyQuests(user.id, settings.arena.enabled) : null;
 
   // Practice summary (latest attempt per question decides correct / incorrect).
   const latest = new Map<string, { isCorrect: boolean; skipped: boolean }>();
@@ -202,6 +205,13 @@ export default async function MyLearning() {
         </section>
       )}
 
+      {/* Daily goal + weekly quests */}
+      {quests && (
+        <section className="mt-6" aria-label="Goals and quests">
+          <QuestBoard quests={quests.quests} daysLeft={quests.daysLeft} today={quests.today} goal={DAILY_GOAL} compact />
+        </section>
+      )}
+
       {/* Plans that ended */}
       {ended.length > 0 && (
         <section className="mt-6 rounded-xl border border-bad/30 bg-bad/5 px-5 py-4" aria-labelledby="expired-plans">
@@ -315,6 +325,7 @@ export default async function MyLearning() {
               <h2 className="text-xl font-extrabold tracking-[-0.025em]">Your last 2 weeks</h2>
               <p className="mt-1 text-sm text-muted-foreground">This week: {weekXp.toLocaleString("en-IN")} XP · {weekQ} question{weekQ === 1 ? "" : "s"}</p>
             </div>
+            {f.performance && <Link href="/performance" className={cx(button.sm, tone.secondary)}>Full analytics →</Link>}
           </div>
           <div className="mt-6 flex h-36 items-end gap-1.5" role="img" aria-label={`XP earned per day over the last 14 days, ${weekXp} this week`}>
             {series.daily.map((d, i) => (

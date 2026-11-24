@@ -22,6 +22,8 @@ const FEATURE_LABELS: Record<keyof typeof DEFAULT_SETTINGS.features, [string, st
   marquee: ["Running ticker", "Promo strip above the navbar"],
   signupOpen: ["New sign-ups", "Turn off to pause registrations"],
   practice: ["Practice question bank", "Chapter-wise Q bank with accuracy & marks analytics"],
+  performance: ["Performance analytics", "My Performance page: activity heatmap, chapter mastery, JEE readiness, speed and study-habit charts"],
+  quests: ["Daily goal & weekly quests", "A daily question goal and weekly quests that pay XP when claimed"],
 };
 
 const SITE_VIDEOS: { key: keyof typeof DEFAULT_SETTINGS.siteVideos; title: string; hint: string }[] = [

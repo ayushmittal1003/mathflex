@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CloseX, useSwipeDown } from "./BottomSheet";
 import { useFocusTrap } from "./useFocusTrap";
-import { BookOpen, CalendarClock, Flame, Gift, GraduationCap, Home, LayoutGrid, LogOut, Mail, MessageCircle, PlayCircle, Shield, ShoppingBag, Target, Trophy, User, Zap } from "lucide-react";
+import { BarChart3, BookOpen, CalendarClock, Flame, Gift, GraduationCap, Home, LayoutGrid, LogOut, Mail, MessageCircle, PlayCircle, Shield, ShoppingBag, Target, Trophy, User, Zap } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { useCart } from "../cart-store";
 import { SiteLogo } from "./SiteLogo";
@@ -12,11 +12,11 @@ import { useCartDrawer } from "./CartDrawer";
 import { button, cx, tone } from "./ui";
 
 export type SiteNavUser = { name: string; email: string; avatarColor: string; isStaff: boolean; xp: number; streak: number; planSummary: string | null } | null;
-type Features = { leaderboard: boolean; practice: boolean; referAndEarn: boolean; bookCall?: boolean; arena?: boolean };
+type Features = { leaderboard: boolean; practice: boolean; referAndEarn: boolean; bookCall?: boolean; arena?: boolean; performance?: boolean };
 type Contact = { whatsapp: string; email: string };
 
 // Pages whose hero has no wash (design.md §3.1): the nav sits on white there.
-const PLAIN_HEADER = ["/arena", "/leaderboard", "/contact", "/faq", "/terms", "/privacy", "/refund-policy", "/blog", "/free-practice", "/my-learning", "/practice", "/profile", "/plans"];
+const PLAIN_HEADER = ["/arena", "/leaderboard", "/contact", "/faq", "/terms", "/privacy", "/refund-policy", "/blog", "/free-practice", "/my-learning", "/performance", "/practice", "/profile", "/plans"];
 
 // design.md §3.2: logo · dark segmented nav · actions. Below 1024px the segmented nav and
 // auth buttons hide and a dark hamburger opens a drop-down panel.
@@ -251,6 +251,7 @@ function AccountMenu({ user, features, contact, onNavigate, compact = false }: {
           </>
         )}
         <Link href="/my-learning" className={item}><PlayCircle className={icon} /> My Learning</Link>
+        {features.performance && <Link href="/performance" className={item}><BarChart3 className={icon} /> My performance</Link>}
         <Link href="/profile" className={item}><User className={icon} /> Profile</Link>
         <Link href="/plans" className={item}><CalendarClock className={icon} /> Plan validity &amp; renewal</Link>
         <Link href="/rewards" className={item}><Flame className={icon} /> Streaks &amp; rewards</Link>
