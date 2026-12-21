@@ -13,6 +13,11 @@ Core messages:
 Never: fake results/ranks/testimonials, "guaranteed selection", other coaching brands' names or logos,
 NIT Jalandhar, Karan's branch, students' personal details.
 
+## Official accounts
+
+- YouTube: https://www.youtube.com/channel/UCE5NybhM0d8fkhV_ofMtR3g (channel id `UCE5NybhM0d8fkhV_ofMtR3g`)
+- Instagram: https://www.instagram.com/mathflex.in/ (`@mathflex.in`)
+
 ## Channels
 
 | Channel | Use | Status |
