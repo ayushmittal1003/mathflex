@@ -22,6 +22,7 @@ export const PERMISSIONS = {
   team: "Team & roles",
   audit: "Activity log",
   impersonate: "View as a student",
+  social: "Social media posting",
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
 

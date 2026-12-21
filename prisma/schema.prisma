@@ -602,3 +602,61 @@ model Lead {
   @@index([status, createdAt])
   @@index([phone])
 }
+
+// ---- Social media posting (Admin → Social media) ----
+enum SocialPlatform {
+  YOUTUBE
+  INSTAGRAM
+}
+
+enum SocialPostStatus {
+  DRAFT // waiting for an admin to approve (posts from the marketing agent always start here)
+  SCHEDULED // approved, goes out at scheduledAt
+  PUBLISHING // being sent now (or Instagram is still processing the video)
+  PUBLISHED
+  FAILED
+  CANCELLED
+}
+
+// One connected account per platform. YouTube keeps an encrypted refresh token; Instagram uses
+// META_PAGE_TOKEN from the environment and only remembers which account it found.
+model SocialAccount {
+  platform      SocialPlatform @id
+  externalId    String // YouTube channel id / Instagram business account id
+  name          String
+  handle        String?
+  tokenEnc      String? // AES-GCM, key derived from AUTH_SECRET (lib/secret-box.ts)
+  connectedById String?
+  connectedAt   DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+// One row per platform: posting the same reel to YouTube and Instagram makes two rows with the same mediaKey.
+model SocialPost {
+  id           String           @id @default(cuid())
+  platform     SocialPlatform
+  status       SocialPostStatus @default(DRAFT)
+  title        String           @default("") // YouTube title
+  caption      String           @default("") // Instagram caption / YouTube description
+  privacy      String           @default("public") // YouTube: public | unlisted | private
+  mediaKey     String // stored file key, e.g. social/<uuid>.mp4
+  mediaType    String           @default("video/mp4")
+  mediaSize    Int              @default(0)
+  scheduledAt  DateTime?
+  source       String           @default("admin") // admin | agent
+  note         String           @default("") // the agent's or editor's note for the reviewer
+  containerId  String? // Instagram media container while Instagram processes the video
+  externalId   String? // published video / media id
+  externalUrl  String?
+  error        String?
+  attempts     Int              @default(0)
+  createdById  String?
+  approvedById String?
+  approvedAt   DateTime?
+  publishedAt  DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([status, scheduledAt])
+  @@index([createdAt])
+}

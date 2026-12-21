@@ -1,0 +1,10 @@
+{
+  "theme": "dark",
+  "scenes": [
+    { "duration": 2.5, "kicker": "Limits · 10-second trick", "text": "Can you do this in your head?", "highlight": "head" },
+    { "duration": 4, "kicker": "The question", "text": "Find the limit:", "math": "\\lim_{x \\to 0} \\frac{1-\\cos x}{x^2}", "caption": "Most students start L'Hôpital twice. Don't." },
+    { "duration": 4, "kicker": "The trick", "text": "Use the standard result", "math": "1-\\cos x = 2\\sin^2\\frac{x}{2}", "caption": "Then sin(x/2) over x/2 goes to 1." },
+    { "duration": 3.5, "kicker": "Answer", "text": "So the limit is", "math": "2 \\cdot \\frac{1}{4} = \\frac{1}{2}", "caption": "Save this for your revision.", "highlight": "limit" }
+  ],
+  "cta": { "text": "Full Limits chapter. Free 3-minute preview.", "url": "mathflex.in" }
+}
