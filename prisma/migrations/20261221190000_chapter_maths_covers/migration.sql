@@ -31,12 +31,15 @@ INSERT INTO "_chapter_covers" ("slug", "img") VALUES
   ('permutations-and-combinations', '/chapter-covers/permutations-and-combinations.webp'),
   ('probability', '/chapter-covers/probability.webp'),
   ('quadratic-equations-and-expressions', '/chapter-covers/quadratic-equations-and-expressions.webp'),
+  ('relations-and-functions', '/chapter-covers/relations-and-functions.webp'),
+  ('relations-and-functions-advanced', '/chapter-covers/relations-and-functions.webp'),
   ('sequence-and-series', '/chapter-covers/sequence-and-series.webp'),
   ('sets-and-relations', '/chapter-covers/sets-and-relations.webp'),
   ('solution-of-triangles', '/chapter-covers/solution-of-triangles.webp'),
   ('statistics', '/chapter-covers/statistics.webp'),
   ('straight-lines', '/chapter-covers/straight-lines.webp'),
   ('trigonometric-equations', '/chapter-covers/trigonometric-equations.webp'),
+  ('trigonometric-ratios-and-identities', '/chapter-covers/trigonometric-ratios-and-identities.webp'),
   ('vector-algebra', '/chapter-covers/vector-algebra.webp');
 
 INSERT INTO "AuditLog" ("id", "actorId", "actorName", "actorEmail", "action", "entity", "entityId", "summary", "meta", "createdAt")
