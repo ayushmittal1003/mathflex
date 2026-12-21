@@ -5,6 +5,15 @@
 Revenue, conversion, retention, pricing and offers, lead follow-up, and the daily/weekly business and
 student-performance reports.
 
+## How to get the numbers
+
+Use the **reports endpoint**, not a direct database connection:
+`GET https://mathflex.in/api/reports?days=1|7|30` with `Authorization: Bearer <REPORTS_API_TOKEN>`.
+It returns aggregates for the period plus the previous period for comparison: students, sales, learning
+(accuracy by chapter, weakest topics, drop-offs), leads, website funnel and support. Built in `src/lib/reports.ts`.
+It already excludes staff, blocked and demo students and test-checkout orders. For a metric it doesn't have,
+ask the developer agent to add it there rather than querying the database another way.
+
 ## Key metrics and where they come from
 
 | Metric | Source |

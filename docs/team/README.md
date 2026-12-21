@@ -22,7 +22,7 @@ Student data stays aggregated outside internal reports. No invented claims. See 
 
 | Capability | Needs |
 |---|---|
-| Analytics + reports from live data | A **read-only** Postgres user/connection for the production database |
+| Analytics + reports from live data | `/api/reports` deployed + `REPORTS_API_TOKEN` set in Vercel and saved as a network secret for `mathflex.in` in this environment |
 | Daily/weekly email reports | Gmail connector or an email API key (e.g. Resend) + recipient address |
 | Instagram posting | Business/Creator account linked to a Facebook Page, Meta app with `instagram_content_publish` |
 | YouTube uploads | Google Cloud OAuth client with YouTube Data API v3 |
