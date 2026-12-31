@@ -1,3 +1,5 @@
+import { PosterImage } from "@/components/site/web/PosterImage";
+import { HoverClip } from "@/components/site/web/HoverClip";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -8,11 +10,16 @@ import { levelFromXp } from "@/lib/gamification";
 import { activitySeries } from "@/lib/analytics";
 import { requestNow } from "@/lib/time";
 import { isStaff } from "@/lib/permissions";
-import { duration } from "@/lib/format";
+import { duration, inr, isGuestEmail } from "@/lib/format";
+import { BuyButton } from "@/components/site/web/BuyButton";
+import { firebaseWebConfig } from "@/lib/firebase";
+import { SecureAccess } from "@/components/site/web/SecureAccess";
 import { PlayIcon, posterBg } from "@/components/site/web/primitives";
 import { ChapterCard } from "@/components/site/web/ChapterCard";
 import { button, container, cx, tone } from "@/components/site/web/ui";
 import { privateMetadata } from "@/lib/seo/metadata";
+import { weeklyQuests, DAILY_GOAL } from "@/lib/quests";
+import { QuestBoard } from "@/components/site/web/performance/QuestBoard";
 
 export const metadata = privateMetadata("My Learning");
 
@@ -40,9 +47,10 @@ export default async function MyLearning() {
     db.partProgress.findFirst({ where: { userId: user.id, part: { chapterId: { in: ownedIds } } }, orderBy: { updatedAt: "desc" }, select: { part: { select: { chapterId: true } } } }),
     db.partProgress.findMany({ where: { userId: user.id, videoDone: true, practiceDone: true }, select: { partId: true } }),
     db.part.findMany({ where: { isFreePreview: true }, select: { chapterId: true } }),
-    db.entitlement.findMany({ where: { userId: user.id, expiresAt: { lte: new Date(now) } }, select: { chapterId: true, courseId: true, chapter: { select: { title: true } }, course: { select: { title: true } } } }),
+    db.entitlement.findMany({ where: { userId: user.id, expiresAt: { lte: new Date(now) } }, orderBy: { expiresAt: "asc" }, select: { chapterId: true, courseId: true, expiresAt: true, chapter: { select: { title: true, slug: true, price: true, isPublished: true } }, course: { select: { title: true, slug: true, price: true, isPublished: true } } } }),
   ]);
   const f = settings.features;
+  const quests = f.quests ? await weeklyQuests(user.id, settings.arena.enabled) : null;
 
   // Practice summary (latest attempt per question decides correct / incorrect).
   const latest = new Map<string, { isCorrect: boolean; skipped: boolean }>();
@@ -82,7 +90,10 @@ export default async function MyLearning() {
   const ended = [...new Map(
     endedEnts
       .filter((e) => (e.chapterId ? !owned.has(e.chapterId) : !activeCourseIds.has(e.courseId)))
-      .map((e) => [e.chapterId ?? e.courseId, e.chapter?.title ?? e.course?.title ?? "A plan"]),
+      .map((e) => {
+        const item = e.chapter ?? e.course!;
+        return [e.chapterId ?? e.courseId, { ...item, id: (e.chapterId ?? e.courseId)!, type: (e.chapterId ? "CHAPTER" : "COURSE") as "CHAPTER" | "COURSE", expiresAt: e.expiresAt }] as const;
+      }),
   ).values()];
 
   const suggestions = catalog
@@ -104,6 +115,7 @@ export default async function MyLearning() {
 
   return (
     <div className={cx(container.listing, "pb-28 pt-[calc(86px+36px)]")}>
+      {isGuestEmail(user.email) && <SecureAccess firebase={firebaseWebConfig()} className="mb-8" />}
       {isStaff(user.role) && (
         <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-5 py-3.5 text-[15px] font-semibold">
           <span>You&apos;re signed in as a team member.</span>
@@ -156,13 +168,17 @@ export default async function MyLearning() {
           </div>
         ))}
       </section>
+      <p className="mt-3 text-right text-sm">
+        <Link href="/rewards" className="inline-flex min-h-11 items-center font-bold text-primary underline underline-offset-[3px]">How streaks, XP and rewards work →</Link>
+      </p>
 
       {/* Continue learning */}
       {resume?.next && (
         <section className="mt-12">
           <Link href={`/learn/${resume.slug}?part=${resume.next.order}`} className={cx(card, "group grid overflow-hidden text-foreground transition duration-300 ease-mf hover:-translate-y-0.5 min-[860px]:grid-cols-[1.1fr_1fr]")}>
             <span className="relative block aspect-[16/9] overflow-hidden text-white min-[860px]:aspect-auto min-[860px]:min-h-[280px]" style={posterBg(resume.coverFrom, resume.coverTo)}>
-              <span className={cx("absolute right-[6%] top-1/2 -translate-y-1/2 whitespace-nowrap font-black leading-none tracking-[-0.05em] text-white/20", resume.symbol.length > 2 ? "text-[110px]" : "text-[200px]")}>{resume.symbol}</span>
+              {resume.coverImage ? <PosterImage src={resume.coverImage} sizes="(max-width: 860px) 100vw, 640px" /> : <span className={cx("absolute right-[6%] top-1/2 -translate-y-1/2 whitespace-nowrap font-black leading-none tracking-[-0.05em] text-white/20", resume.symbol.length > 2 ? "text-[110px]" : "text-[200px]")}>{resume.symbol}</span>}
+              <HoverClip chapterId={resume.id} />
               <span className="absolute inset-0 bg-[linear-gradient(transparent_40%,rgb(0_0_0/0.5))]" />
               <span className="absolute left-4 top-4 rounded-md bg-white px-2 py-1 text-xs font-extrabold uppercase tracking-[0.06em] text-black">Continue learning</span>
               <span className="absolute left-1/2 top-1/2 grid size-[72px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white text-primary shadow-[0_0_0_12px_rgb(255_255_255/0.16)] transition group-hover:scale-[1.06]">
@@ -189,14 +205,34 @@ export default async function MyLearning() {
         </section>
       )}
 
+      {/* Daily goal + weekly quests */}
+      {quests && (
+        <section className="mt-6" aria-label="Goals and quests">
+          <QuestBoard quests={quests.quests} daysLeft={quests.daysLeft} today={quests.today} goal={DAILY_GOAL} compact />
+        </section>
+      )}
+
       {/* Plans that ended */}
       {ended.length > 0 && (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/60 px-5 py-4">
-          <span className="text-[15px] font-semibold">
-            {ended.length === 1 ? `Your access to ${ended[0]} has ended.` : `Access to ${ended.length} of your plans has ended.`} <span className="font-normal text-secondary-foreground">Your progress is saved; renew to pick up where you left off.</span>
-          </span>
-          <Link href="/plans" className={cx(button.sm, tone.primaryFlat)}>See plans</Link>
-        </div>
+        <section className="mt-6 rounded-xl border border-bad/30 bg-bad/5 px-5 py-4" aria-labelledby="expired-plans">
+          <h2 id="expired-plans" className="text-[17px] font-extrabold tracking-[-0.02em]">Expired</h2>
+          <p className="mt-0.5 text-sm text-secondary-foreground">Your progress is saved. Buy again to pick up where you left off.</p>
+          <ul className="mt-3 divide-y divide-border">
+            {ended.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-bold">{p.title}</span>
+                  <span className="block text-[13px] text-bad">Expired on {p.expiresAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span>
+                </span>
+                {p.isPublished ? (
+                  <BuyButton item={{ type: p.type, id: p.id }} className={cx(button.sm, tone.primaryFlat)}>Renew · {inr(p.price)}</BuyButton>
+                ) : (
+                  <span className="text-xs text-muted-foreground">No longer on sale</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {/* Plans running out */}
@@ -213,7 +249,7 @@ export default async function MyLearning() {
       <section className="mt-16">
         <div className="mb-6 flex items-end justify-between gap-4">
           <h2 className={h2}>{mine.length ? "My chapters" : "Start with a free preview"}</h2>
-          <Link href="/chapters" className="inline-flex min-h-11 items-center tablet:min-h-0 text-sm font-bold text-primary hover:underline">All chapters →</Link>
+          <Link href="/chapters" className="inline-flex min-h-11 items-center tablet:pointer-fine:min-h-0 text-sm font-bold text-primary hover:underline">All chapters →</Link>
         </div>
         {mine.length ? (
           <div className="grid gap-5 min-[600px]:grid-cols-2 min-[1000px]:grid-cols-3">
@@ -223,7 +259,8 @@ export default async function MyLearning() {
               return (
                 <div key={c.id} className={cx(card, "flex animate-mf-rise flex-col overflow-hidden transition duration-300 ease-mf hover:-translate-y-1")} style={{ animationDelay: `${Math.min(i, 9) * 40}ms` }}>
                   <Link href={href} className="group relative block aspect-video overflow-hidden text-white" style={posterBg(c.coverFrom, c.coverTo)}>
-                    <span className={cx("absolute right-[6%] top-1/2 -translate-y-1/2 whitespace-nowrap font-black leading-none tracking-[-0.05em] text-white/22", c.symbol.length > 2 ? "text-[64px]" : "text-[110px]")}>{c.symbol}</span>
+                    {c.coverImage ? <PosterImage src={c.coverImage} sizes="(max-width: 600px) 100vw, 400px" /> : <span className={cx("absolute right-[6%] top-1/2 -translate-y-1/2 whitespace-nowrap font-black leading-none tracking-[-0.05em] text-white/22", c.symbol.length > 2 ? "text-[64px]" : "text-[110px]")}>{c.symbol}</span>}
+                    <HoverClip chapterId={c.id} />
                     <span className="absolute inset-0 bg-[linear-gradient(transparent_45%,rgb(0_0_0/0.45))]" />
                     <span className="absolute left-3 top-3 flex gap-1.5">
                       <span className="rounded-md bg-white/92 px-2 py-1 text-xs font-extrabold text-black">Class {c.classLevel}</span>
@@ -288,6 +325,7 @@ export default async function MyLearning() {
               <h2 className="text-xl font-extrabold tracking-[-0.025em]">Your last 2 weeks</h2>
               <p className="mt-1 text-sm text-muted-foreground">This week: {weekXp.toLocaleString("en-IN")} XP · {weekQ} question{weekQ === 1 ? "" : "s"}</p>
             </div>
+            {f.performance && <Link href="/performance" className={cx(button.sm, tone.secondary)}>Full analytics →</Link>}
           </div>
           <div className="mt-6 flex h-36 items-end gap-1.5" role="img" aria-label={`XP earned per day over the last 14 days, ${weekXp} this week`}>
             {series.daily.map((d, i) => (

@@ -1,4 +1,5 @@
 import "server-only";
+import { accountContact, inr } from "@/lib/format";
 import { cache } from "react";
 import { db } from "@/lib/db";
 import { requestNow } from "@/lib/time";
@@ -13,11 +14,21 @@ import type { CartMeta } from "./cart-meta";
 export async function getPublicCoupon(settings: Settings) {
   if (!settings.features.coupons) return null;
   const now = new Date(requestNow());
-  return db.coupon.findFirst({
-    where: { isPublic: true, isActive: true, AND: [{ OR: [{ startsAt: null }, { startsAt: { lte: now } }] }, { OR: [{ endsAt: null }, { endsAt: { gt: now } }] }] },
-    orderBy: { createdAt: "asc" },
-    select: { code: true, description: true },
-  });
+  const live = { isActive: true, AND: [{ OR: [{ startsAt: null }, { startsAt: { lte: now } }] }, { OR: [{ endsAt: null }, { endsAt: { gt: now } }] }] };
+  const select = { code: true, type: true, value: true, maxDiscount: true, minAmount: true, usageLimit: true, usedCount: true } as const;
+  // The coupon picked on Admin → Home page, else the newest public offer (so a new offer replaces an old one).
+  const picked = settings.home.featuredCoupon.trim().toUpperCase();
+  const c =
+    (picked ? await db.coupon.findFirst({ where: { code: picked, ...live }, select }) : null) ??
+    (await db.coupon.findFirst({ where: { isPublic: true, ...live }, orderBy: { createdAt: "desc" }, select }));
+  if (!c || (c.usageLimit !== null && c.usedCount >= c.usageLimit)) return null;
+  return { code: c.code, description: couponOffer(c), minAmount: c.minAmount };
+}
+
+// "10% off (up to ₹200) on orders above ₹499", built from the coupon itself so it is always right.
+export function couponOffer(c: { type: "PERCENT" | "FLAT"; value: number; maxDiscount: number | null; minAmount: number }) {
+  const off = c.type === "PERCENT" ? `${c.value}% off${c.maxDiscount ? ` (up to ${inr(c.maxDiscount)})` : ""}` : `${inr(c.value)} off`;
+  return `${off}${c.minAmount > 0 ? ` on orders above ${inr(c.minAmount)}` : ""}`;
 }
 
 // Weekly XP ranking (same query as the leaderboard page), first name + initial.
@@ -48,7 +59,7 @@ export async function getInsideData(settings: Settings) {
       where: { isPublished: true, parts: { some: {} } },
       orderBy: [{ classLevel: "asc" }, { sortOrder: "asc" }],
       take: 2,
-      select: { id: true, slug: true, title: true, classLevel: true, price: true, mrp: true, coverFrom: true, coverTo: true, symbol: true, jeeWeightage: true, parts: { orderBy: { order: "asc" }, select: { id: true, order: true, title: true, durationSec: true, isFreePreview: true, watchThreshold: true } } },
+      select: { id: true, slug: true, title: true, classLevel: true, price: true, mrp: true, coverFrom: true, coverTo: true, coverImage: true, symbol: true, jeeWeightage: true, parts: { orderBy: { order: "asc" }, select: { id: true, order: true, title: true, durationSec: true, isFreePreview: true, watchThreshold: true } } },
     }),
     db.resource.findMany({ where: { isPublished: true }, orderBy: { createdAt: "asc" }, take: 3, select: { title: true, type: true } }),
     settings.features.leaderboard ? weeklyLeaders(new Date(requestNow())) : Promise.resolve([]),
@@ -59,7 +70,7 @@ export async function getInsideData(settings: Settings) {
 // Brand panel on log in / sign up: a few real chapters and live proof points.
 export async function getAuthPanel(settings: Settings) {
   const [rows, min, free] = await Promise.all([
-    db.chapter.findMany({ where: { isPublished: true }, orderBy: [{ jeeWeightage: "desc" }], take: 3, select: { title: true, symbol: true, coverFrom: true, coverTo: true } }),
+    db.chapter.findMany({ where: { isPublished: true }, orderBy: [{ jeeWeightage: "desc" }], take: 3, select: { title: true, symbol: true, coverFrom: true, coverTo: true, coverImage: true } }),
     db.chapter.aggregate({ where: { isPublished: true }, _min: { price: true } }),
     settings.features.freePreviews ? db.part.count({ where: { isFreePreview: true, chapter: { isPublished: true } } }) : Promise.resolve(0),
   ]);
@@ -83,8 +94,8 @@ export async function getSiteNavProps(
     : null;
   const f = settings.features;
   return {
-    user: user ? { name: user.name, email: user.email, avatarColor: user.avatarColor, isStaff: isStaff(user.role), xp: user.xp, streak: user.streak, planSummary } : null,
-    features: { leaderboard: f.leaderboard, practice: f.practice, referAndEarn: f.referAndEarn },
+    user: user ? { name: user.name, email: accountContact(user.email), avatarColor: user.avatarColor, isStaff: isStaff(user.role), xp: user.xp, streak: user.streak, planSummary } : null,
+    features: { leaderboard: f.leaderboard, practice: f.practice, referAndEarn: f.referAndEarn, performance: f.performance, bookCall: f.mentorshipUpsell && settings.home.bookCallInHeader, arena: settings.arena.enabled },
     contact: { whatsapp: settings.whatsappNumber, email: settings.supportEmail },
   };
 }
@@ -96,7 +107,7 @@ export const getCartMeta = cache(async (): Promise<CartMeta> => {
     db.chapter.findMany({
       where: { isPublished: true },
       orderBy: [{ classLevel: "asc" }, { sortOrder: "asc" }, { title: "asc" }],
-      select: { id: true, slug: true, title: true, classLevel: true, symbol: true, coverFrom: true, coverTo: true, price: true, mrp: true, validityDays: true },
+      select: { id: true, slug: true, title: true, classLevel: true, symbol: true, coverFrom: true, coverTo: true, coverImage: true, price: true, mrp: true, validityDays: true },
     }),
     db.course.findMany({
       where: { isPublished: true },

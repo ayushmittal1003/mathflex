@@ -41,6 +41,9 @@ enum ResourceType {
   MINDMAP
   FORMULA_SHEET
   OTHER
+  HANDWRITTEN // handwritten notes
+  DPP_SHEET // the original DPP PDF, downloadable next to the interactive practice
+  PYQ_SHEET // the original PYQ PDF
 }
 
 enum BannerKind {
@@ -73,6 +76,8 @@ model User {
   name         String
   email        String    @unique
   phone        String?
+  // A number proven by OTP. `phone` is typed in without proof, so it never logs anyone in.
+  verifiedPhone String?  @unique
   passwordHash String
   role         Role      @default(STUDENT)
   classLevel   Int? // 11, 12 or 13 (dropper)
@@ -97,6 +102,24 @@ model User {
   couponUses   CouponRedemption[]
   auditLogs    AuditLog[]
   invitesSent  StaffInvite[]
+  rewardClaims RewardClaim[]
+  arenaSessions ArenaSession[]
+}
+
+// A student asking for a milestone reward. The team fulfils it by hand and marks it sent.
+model RewardClaim {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tier      String // BRONZE | SILVER | GOLD
+  status    String    @default("REQUESTED") // REQUESTED | SENT | DECLINED
+  shoutout  Boolean   @default(false) // agreed to be featured on the site and Instagram
+  note      String    @default("")
+  createdAt DateTime  @default(now())
+  handledAt DateTime?
+
+  @@unique([userId, tier])
+  @@index([status, createdAt])
 }
 
 model Chapter {
@@ -108,7 +131,7 @@ model Chapter {
   description   String   @default("")
   price         Int // rupees
   mrp           Int // struck-through price
-  validityDays  Int      @default(365)
+  validityDays  Int      @default(90)
   coverFrom     String   @default("#F43F5E") // gradient start for the poster
   coverTo       String   @default("#7C3AED") // gradient end
   coverImage    String? // optional uploaded poster image
@@ -147,8 +170,15 @@ model Part {
   videoRef       String        @default("") // Bunny video GUID, YouTube id, or URL
   durationSec    Int           @default(0)
   isFreePreview  Boolean       @default(false)
+  // Seconds of the video anyone can watch when isFreePreview is on (admin picks 2 to 5 minutes).
+  previewSec     Int           @default(180)
+  // Uploaded poster for this part; falls back to the chapter cover.
+  thumbnailUrl   String?
   xpReward       Int           @default(100)
-  // Share of the video a student must watch before the part counts as watched.
+  // On: the student must really watch `watchThreshold` of the video (skipping ahead doesn't count).
+  // Off: they can drag anywhere, and reaching the end counts as watched.
+  requireWatch   Boolean       @default(true)
+  // Share of the video a student must watch before the part counts as watched (when requireWatch is on).
   watchThreshold Float         @default(0.9)
 
   questions Question[]
@@ -362,8 +392,11 @@ model CouponRedemption {
 model Order {
   id           String      @id @default(cuid())
   orderNo      String      @unique
-  userId       String
-  user         User        @relation(fields: [userId], references: [id])
+  // Empty on a guest order until its buyer logs in with the email or number below.
+  userId       String?
+  user         User?       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  contactEmail String?
+  contactPhone String? // +91XXXXXXXXXX
   status       OrderStatus @default(PENDING)
   subtotal     Int
   discount     Int         @default(0)
@@ -372,12 +405,16 @@ model Order {
   gateway      String      @default("paytm")
   gatewayTxnId String?
   gatewayRaw   Json?
+  // Browser details kept at checkout so a confirmed payment can be reported to Meta (Conversions API).
+  metaMatch    Json?
   paidAt       DateTime?
   createdAt    DateTime    @default(now())
 
   items OrderItem[]
 
   @@index([status, createdAt])
+  @@index([contactEmail])
+  @@index([contactPhone])
 }
 
 model OrderItem {
@@ -395,10 +432,13 @@ model MentorshipBooking {
   userId      String
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   orderId     String?
-  status      String    @default("REQUESTED") // REQUESTED | SCHEDULED | DONE | CANCELLED
+  status      String    @default("REQUESTED") // REQUESTED (waiting for the student) | SUGGESTED (they proposed times) | SCHEDULED | DONE | CANCELLED
   scheduledAt DateTime?
   meetLink    String?
   notes       String    @default("")
+  calendlyEvent  String? // the Calendly scheduled event the student booked
+  requestedTimes DateTime[] @default([]) // times the student suggested when no Calendly slot suited them
+  requestNote    String     @default("")
   createdAt   DateTime  @default(now())
 }
 
@@ -477,4 +517,184 @@ model StaffInvite {
   createdAt   DateTime  @default(now())
 
   @@index([email])
+}
+
+// Fixed-window counters behind login, sign-up and chat limits (serverless has no shared memory).
+model RateLimit {
+  key         String   @id
+  count       Int      @default(0)
+  windowStart DateTime @default(now())
+}
+
+// Every published version of the chatbot's base prompt, so the team can compare and restore.
+model BotPromptVersion {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  authorName String
+  note       String   @default("")
+  content    String
+
+  @@index([createdAt])
+}
+
+// First-party site analytics (Admin → Analytics). Anonymous visitor and session ids from first-party
+// cookies; userId only while logged in. No IP address. Pruned after 180 days.
+model AnalyticsEvent {
+  id        BigInt   @id @default(autoincrement())
+  at        DateTime @default(now())
+  visitorId String
+  sessionId String
+  userId    String? // not a relation: the history stays countable if an account is deleted
+  name      String // page_view | page_leave | click | add_to_cart | begin_checkout | purchase | login | sign_up | ...
+  path      String   @default("")
+  label     String? // what was clicked, the search term, the order number...
+  ms        Int? // page_leave: time spent on the page
+  source    String? // where the session came from: utm_source or the referring site
+  medium    String?
+  campaign  String?
+  device    String? // mobile | tablet | desktop
+  country   String? // from Vercel's edge, two letters
+
+  @@index([at])
+  @@index([name, at])
+  @@index([sessionId])
+  @@index([userId, at])
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  INTERESTED
+  CONVERTED
+  NOT_INTERESTED
+}
+
+// An enquiry from the /enquiry form (mostly ad traffic). The team calls the student back.
+model Lead {
+  id          String     @id @default(cuid())
+  name        String
+  phone       String // +91XXXXXXXXXX
+  email       String
+  classLevel  String // "11", "12", "DROPPER"
+  goal        String // "MAIN", "ADVANCED", "BOARDS"
+  weakAreas   String[]   @default([])
+  callTime    String     @default("") // "MORNING", "AFTERNOON", "EVENING"
+  message     String     @default("")
+  status      LeadStatus @default(NEW)
+  notes       String     @default("")
+  // Where the lead came from: ad tags on the landing URL and the Meta click id.
+  utmSource   String?
+  utmMedium   String?
+  utmCampaign String?
+  utmContent  String?
+  fbclid      String?
+  landingPath String?
+  // "website" (the /enquiry form) or "meta_form" (an Instagram/Facebook Instant Form).
+  channel     String     @default("website")
+  // Meta's leadgen id for Instant Form leads, so a webhook retry never adds the lead twice.
+  externalId  String?    @unique
+  // Browser details for Meta's Conversions API (same shape as Order.metaMatch).
+  metaMatch   Json?
+  userId      String?
+  contactedAt DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([status, createdAt])
+  @@index([phone])
+}
+
+// One Brain Arena game. The browser makes the questions from `seed`; when the game ends the server
+// re-creates them, grades every answer itself and checks the timing, so scores and XP can't be
+// typed in from the browser. Unfinished rows are games that were closed or ran out of time.
+model ArenaSession {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game          String // "speed", "multiply", ..., "mixed", or "c-<custom set id>"
+  difficulty    String // BEGINNER | INTERMEDIATE | ADVANCED | EXPERT
+  durationSec   Int
+  format        String // INPUT | MCQ
+  questionLimit Int // 0 = until the timer ends
+  seed          Int
+  // The day (IST, "2026-11-14") for the Daily Challenge; one official attempt per student per day.
+  daily         String?
+  classLevel    Int? // the student's class when they played, for the class leaderboards
+  startedAt     DateTime  @default(now())
+  finishedAt    DateTime?
+  score         Int       @default(0)
+  correct       Int       @default(0)
+  wrong         Int       @default(0)
+  skipped       Int       @default(0)
+  bestRun       Int       @default(0)
+  avgMs         Int       @default(0)
+  fastestMs     Int?
+  accuracy      Float     @default(0)
+  xpEarned      Int       @default(0)
+  personalBest  Boolean   @default(false)
+  // Per question: text, answer, what was given, right/wrong, time, topic, points (for the analysis).
+  answers       Json?
+
+  @@unique([userId, daily])
+  @@index([userId, game, finishedAt])
+  @@index([finishedAt])
+  @@index([daily, score])
+}
+
+// ---- Social media posting (Admin → Social media) ----
+enum SocialPlatform {
+  YOUTUBE
+  INSTAGRAM
+}
+
+enum SocialPostStatus {
+  DRAFT // waiting for an admin to approve (posts from the marketing agent always start here)
+  SCHEDULED // approved, goes out at scheduledAt
+  PUBLISHING // being sent now (or Instagram is still processing the video)
+  PUBLISHED
+  FAILED
+  CANCELLED
+}
+
+// One connected account per platform. YouTube keeps an encrypted refresh token; Instagram uses
+// META_PAGE_TOKEN from the environment and only remembers which account it found.
+model SocialAccount {
+  platform      SocialPlatform @id
+  externalId    String // YouTube channel id / Instagram business account id
+  name          String
+  handle        String?
+  tokenEnc      String? // AES-GCM, key derived from AUTH_SECRET (lib/secret-box.ts)
+  connectedById String?
+  connectedAt   DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+// One row per platform: posting the same reel to YouTube and Instagram makes two rows with the same mediaKey.
+model SocialPost {
+  id           String           @id @default(cuid())
+  platform     SocialPlatform
+  status       SocialPostStatus @default(DRAFT)
+  title        String           @default("") // YouTube title
+  caption      String           @default("") // Instagram caption / YouTube description
+  privacy      String           @default("public") // YouTube: public | unlisted | private
+  mediaKey     String // stored file key, e.g. social/<uuid>.mp4
+  mediaType    String           @default("video/mp4")
+  mediaSize    Int              @default(0)
+  scheduledAt  DateTime?
+  source       String           @default("admin") // admin | agent
+  note         String           @default("") // the agent's or editor's note for the reviewer
+  containerId  String? // Instagram media container while Instagram processes the video
+  externalId   String? // published video / media id
+  externalUrl  String?
+  error        String?
+  attempts     Int              @default(0)
+  createdById  String?
+  approvedById String?
+  approvedAt   DateTime?
+  publishedAt  DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([status, scheduledAt])
+  @@index([createdAt])
 }

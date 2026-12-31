@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CloseX, useSwipeDown } from "./BottomSheet";
 import { useFocusTrap } from "./useFocusTrap";
-import { BookOpen, CalendarClock, Gift, GraduationCap, Home, LayoutGrid, LogOut, Mail, MessageCircle, PlayCircle, Shield, ShoppingBag, Target, Trophy, User } from "lucide-react";
+import { BarChart3, BookOpen, CalendarClock, Flame, Gift, GraduationCap, Home, LayoutGrid, LogOut, Mail, MessageCircle, PlayCircle, Shield, ShoppingBag, Target, Trophy, User, Zap } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { useCart } from "../cart-store";
 import { SiteLogo } from "./SiteLogo";
@@ -12,11 +12,11 @@ import { useCartDrawer } from "./CartDrawer";
 import { button, cx, tone } from "./ui";
 
 export type SiteNavUser = { name: string; email: string; avatarColor: string; isStaff: boolean; xp: number; streak: number; planSummary: string | null } | null;
-type Features = { leaderboard: boolean; practice: boolean; referAndEarn: boolean };
+type Features = { leaderboard: boolean; practice: boolean; referAndEarn: boolean; bookCall?: boolean; arena?: boolean; performance?: boolean };
 type Contact = { whatsapp: string; email: string };
 
 // Pages whose hero has no wash (design.md §3.1): the nav sits on white there.
-const PLAIN_HEADER = ["/leaderboard", "/contact", "/faq", "/terms", "/privacy", "/refund-policy", "/blog", "/free-practice", "/my-learning", "/practice", "/profile", "/plans"];
+const PLAIN_HEADER = ["/arena", "/leaderboard", "/contact", "/faq", "/terms", "/privacy", "/refund-policy", "/blog", "/free-practice", "/my-learning", "/performance", "/practice", "/profile", "/plans"];
 
 // design.md §3.2: logo · dark segmented nav · actions. Below 1024px the segmented nav and
 // auth buttons hide and a dark hamburger opens a drop-down panel.
@@ -56,7 +56,8 @@ export function SiteNav({ user, features, contact }: { user: SiteNavUser; featur
     { href: "/", label: "Home" },
     { href: "/chapters", label: "Chapters" },
     { href: "/courses", label: "Courses" },
-    ...(features.leaderboard ? [{ href: "/leaderboard", label: "Leaderboard" }] : []),
+    // Brain Arena takes the Leaderboard slot (it has its own boards); Leaderboard stays in the menus.
+    ...(features.arena ? [{ href: "/arena", label: "Brain Arena" }] : features.leaderboard ? [{ href: "/leaderboard", label: "Leaderboard" }] : []),
     ...(user
       ? [{ href: "/my-learning", label: "My Learning" }, ...(features.practice ? [{ href: "/practice", label: "Practice" }] : [])]
       : []),
@@ -70,26 +71,27 @@ export function SiteNav({ user, features, contact }: { user: SiteNavUser; featur
     <header
       className={cx(
         stuck
-          ? "fixed inset-x-0 top-0 z-40 animate-mf-drop border-b border-border bg-card/90 pt-[env(safe-area-inset-top)] shadow-[0_8px_24px_-16px_rgb(0_0_0/0.25)] backdrop-blur-xl"
+          ? "fixed inset-x-0 top-0 z-40 animate-mf-drop border-b border-border bg-card pt-[env(safe-area-inset-top)] shadow-[0_8px_24px_-16px_rgb(0_0_0/0.25)]"
           : "absolute inset-x-4 top-4 z-30",
       )}
     >
       <nav
-        className={cx("mx-auto grid max-w-[1240px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-5 sm:px-8", stuck ? "py-3" : "py-5.5")}
+        className={cx("mx-auto grid max-w-[1240px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-5 sm:px-8", features.bookCall && "lg:grid-cols-[auto_minmax(0,1fr)_auto]", stuck ? "py-3" : "py-5.5")}
         aria-label="Main"
       >
         <Link href="/" className="tap relative col-start-1 justify-self-start" aria-label="Mathflex home">
           <SiteLogo />
         </Link>
 
-        <div className="col-start-2 hidden gap-0.5 whitespace-nowrap rounded-lg bg-foreground p-1 lg:flex">
+        <div className="col-start-2 hidden gap-0.5 justify-self-center whitespace-nowrap rounded-lg bg-foreground p-1 lg:flex">
           {links.map((l) => (
             <Link
               key={l.href}
               href={l.href}
+              data-tour={l.href === "/chapters" ? "chapters" : undefined}
               aria-current={isActive(l.href) ? "page" : undefined}
               className={cx(
-                "rounded-md px-3.5 py-[7px] text-[13px] transition-colors",
+                "rounded-md px-3.5 py-[7px] text-[13px] transition-colors pointer-coarse:py-2.5",
                 isActive(l.href) ? "bg-card font-bold text-foreground" : "font-semibold text-white/75 hover:text-white",
               )}
             >
@@ -102,6 +104,7 @@ export function SiteNav({ user, features, contact }: { user: SiteNavUser; featur
           <button
             type="button"
             onClick={() => drawer?.open()}
+            data-tour="cart"
             aria-haspopup="dialog"
             aria-label={`Cart, ${cartCount} item${cartCount === 1 ? "" : "s"}`}
             className={cx("relative grid size-11 place-items-center rounded-lg transition hover:scale-[1.06]", secondary)}
@@ -121,6 +124,7 @@ export function SiteNav({ user, features, contact }: { user: SiteNavUser; featur
           <div className="hidden items-center gap-2 lg:flex">
             {user ? (
               <>
+                {features.bookCall && <BookCallLink className={button.sm} />}
                 <Link href="/my-learning" aria-label={`${user.streak}-day streak, ${user.xp} XP`} className={cx("hidden h-11 items-center gap-3 rounded-lg px-3.5 text-sm font-extrabold xl:flex", secondary)}>
                   <span className="text-brand-2">🔥 {user.streak}</span>
                   <span className="text-xp">⚡ {user.xp.toLocaleString("en-IN")}</span>
@@ -145,8 +149,8 @@ export function SiteNav({ user, features, contact }: { user: SiteNavUser; featur
               </>
             ) : (
               <>
-                <Link href="/login" className={cx(button.sm, secondary)}>Log in</Link>
-                <Link href="/signup" className={cx(button.sm, tone.primary)}>Start free</Link>
+                <Link href="/login" data-tour="login" className={cx(button.sm, secondary)}>Log in</Link>
+                {features.bookCall && <BookCallLink className={button.sm} />}
               </>
             )}
           </div>
@@ -157,8 +161,9 @@ export function SiteNav({ user, features, contact }: { user: SiteNavUser; featur
               {user.name.trim()[0]?.toUpperCase() ?? "?"}
             </button>
           ) : (
-            <Link href="/login" className={cx(button.sm, secondary, "h-11 tablet:hidden")}>Log in</Link>
+            <Link href="/login" data-tour="login" className={cx(button.sm, secondary, "h-11 tablet:hidden")}>Log in</Link>
           )}
+          {features.bookCall && <BookCallLink short className="h-11 px-3 text-[13px] max-[479px]:w-11 max-[479px]:px-0 lg:hidden" />}
 
           <button
             type="button"
@@ -195,7 +200,7 @@ export function SiteNav({ user, features, contact }: { user: SiteNavUser; featur
           {!user && (
             <div className="flex gap-2 px-0.5 pb-0.5 pt-2.5">
               <Link href="/login" className="flex-1 rounded-lg bg-white/12 p-3.5 text-center font-bold">Log in</Link>
-              <Link href="/signup" className="flex-1 rounded-lg bg-primary p-3.5 text-center font-bold text-primary-foreground">Start free</Link>
+              {features.bookCall && <Link href="/book-a-call" className="flex-1 rounded-lg bg-primary p-3.5 text-center font-bold text-primary-foreground">Book 1:1 call</Link>}
             </div>
           )}
         </div>
@@ -240,13 +245,16 @@ function AccountMenu({ user, features, contact, onNavigate, compact = false }: {
             <Link href="/chapters" className={item}><BookOpen className={icon} /> All chapters</Link>
             <Link href="/courses" className={item}><GraduationCap className={icon} /> Complete courses</Link>
             {features.practice && <Link href="/practice" className={item}><Target className={icon} /> Practice Q bank</Link>}
+            {features.arena && <Link href="/arena" className={item}><Zap className={icon} /> Brain Arena</Link>}
             {features.leaderboard && <Link href="/leaderboard" className={item}><Trophy className={icon} /> Leaderboard</Link>}
             {rule}
           </>
         )}
         <Link href="/my-learning" className={item}><PlayCircle className={icon} /> My Learning</Link>
+        {features.performance && <Link href="/performance" className={item}><BarChart3 className={icon} /> My performance</Link>}
         <Link href="/profile" className={item}><User className={icon} /> Profile</Link>
         <Link href="/plans" className={item}><CalendarClock className={icon} /> Plan validity &amp; renewal</Link>
+        <Link href="/rewards" className={item}><Flame className={icon} /> Streaks &amp; rewards</Link>
         {features.referAndEarn && <Link href="/profile#refer" className={item}><Gift className={icon} /> Refer &amp; Earn</Link>}
         {rule}
         <a href={`https://wa.me/${contact.whatsapp}`} target="_blank" rel="noreferrer" className={item}><MessageCircle className="size-[18px] flex-none text-ok" /> WhatsApp support</a>
@@ -278,7 +286,7 @@ function MobileTabBar({ pathname, user, features, onMore, moreOpen }: { pathname
           const active = !moreOpen && (href === "/" ? pathname === "/" : pathname.startsWith(href));
           return (
             <li key={href}>
-              <Link href={href} aria-current={active ? "page" : undefined} className={cx(item, active ? "text-primary" : "text-muted-foreground")}>
+              <Link href={href} data-tour={href === "/chapters" ? "chapters" : undefined} aria-current={active ? "page" : undefined} className={cx(item, active ? "text-primary" : "text-muted-foreground")}>
                 {active && <span className="absolute top-0 h-[3px] w-8 rounded-b-full bg-primary" aria-hidden />}
                 <Icon className="size-[22px]" strokeWidth={active ? 2.5 : 2} />
                 {label}
@@ -315,8 +323,11 @@ function MoreSheet({ user, features, contact, onClose }: { user: SiteNavUser; fe
   const links = [
     { href: "/courses", label: "Complete courses", sub: "Every chapter, one price" },
     { href: "/pricing", label: "Pricing", sub: "Chapters and courses" },
+    ...(features.arena ? [{ href: "/arena", label: "Brain Arena", sub: "Maths speed games" }] : []),
     ...(features.leaderboard ? [{ href: "/leaderboard", label: "Leaderboard", sub: "This week's top students" }] : []),
     { href: "/free-practice", label: "Free practice", sub: "Easy to hard sets" },
+    { href: "/jee-exam", label: "JEE 2027 exam guide", sub: "Dates, pattern, syllabus" },
+    { href: "/rewards", label: "Streaks & rewards", sub: "How XP works, milestone rewards" },
     { href: "/blog", label: "Blog", sub: "Study tips and guides" },
     { href: "/book-a-call", label: "Book a 1:1 call", sub: "With Karan bhaiya" },
     { href: "/about", label: "About us", sub: "Our story" },
@@ -341,7 +352,7 @@ function MoreSheet({ user, features, contact, onClose }: { user: SiteNavUser; fe
             <div className="text-lg font-extrabold tracking-[-0.02em]">Learn JEE maths, chapter by chapter</div>
             <div className="mt-3 flex gap-2">
               <Link href="/login" className={cx(button.md, "flex-1 border border-border bg-card text-foreground")}>Log in</Link>
-              <Link href="/signup" className={cx(button.md, tone.primary, "flex-1")}>Start free</Link>
+              {features.bookCall && <Link href="/book-a-call" className={cx(button.md, tone.primary, "flex-1")}>Book 1:1 call</Link>}
             </div>
           </div>
         )}
@@ -370,4 +381,15 @@ function MoreSheet({ user, features, contact, onClose }: { user: SiteNavUser; fe
 function CartCount() {
   const n = useCart().length;
   return n ? <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-bold text-white">{n} item{n === 1 ? "" : "s"}</span> : <span className="text-sm font-semibold text-muted-foreground">Empty</span>;
+}
+
+// "Book 1:1 call" next to Log in, as the header's one solid brand button (Admin → Home page
+// switches it). On narrow phones it shrinks to its icon.
+function BookCallLink({ className, short = false }: { className?: string; short?: boolean }) {
+  return (
+    <Link href="/book-a-call" aria-label="Book a 1:1 call" data-track="Header book a call" className={cx("inline-flex items-center justify-center gap-1.5 rounded-lg font-bold transition", tone.primary, className)}>
+      <CalendarClock className="size-4 shrink-0" aria-hidden />
+      {short ? <span className="max-[479px]:hidden">Book 1:1 call</span> : "Book 1:1 call"}
+    </Link>
+  );
 }

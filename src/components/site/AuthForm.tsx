@@ -1,20 +1,23 @@
 "use client";
+import { PosterImage } from "@/components/site/web/PosterImage";
 import { useActionState } from "react";
 import Link from "next/link";
 import { CircleAlert } from "lucide-react";
 import { login, signup, type AuthState } from "@/app/actions/auth";
+import { FirebaseSignIn } from "./FirebaseSignIn";
+import type { FirebaseWebConfig } from "@/lib/firebase";
 import { SiteLogo } from "./web/SiteLogo";
 import { Mark } from "./web/primitives";
 import { cx } from "./web/ui";
 
 export type AuthPanel = {
   tagline: string[]; // e.g. ["Free previews", "From ₹149 a chapter", ...]
-  rows: { title: string; symbol: string; coverFrom: string; coverTo: string }[];
+  rows: { title: string; symbol: string; coverFrom: string; coverTo: string; coverImage: string | null }[];
 };
 
 // Log in / sign up (dipankar-design/designs/Login.dc.html). Same server actions and fields as
 // before (login: email, password; signup: name, email, optional phone, class incl. Dropper,
-// password). Google, OTP and password reset aren't shown: there's no backend for them.
+// password). Google and mobile OTP go through Firebase when it is set up. Password reset isn't shown: there's no backend for it.
 const GOOGLE_ERRORS: Record<string, string> = {
   google_unavailable: "Google sign-in is being set up. Use your email for now.",
   google_cancelled: "Google sign-in was cancelled.",
@@ -23,9 +26,10 @@ const GOOGLE_ERRORS: Record<string, string> = {
   signup_paused: "New sign-ups are paused right now. Existing accounts can still log in.",
 };
 
-export function AuthForm({ mode, next, panel, paused = false, googleReady = false, error }: { mode: "login" | "signup"; next: string; panel?: AuthPanel; paused?: boolean; googleReady?: boolean; error?: string }) {
+export function AuthForm({ mode, next, panel, paused = false, firebase = null, error }: { mode: "login" | "signup"; next: string; panel?: AuthPanel; paused?: boolean; firebase?: FirebaseWebConfig | null; error?: string }) {
   const [state, action, pending] = useActionState<AuthState, FormData>(mode === "login" ? login : signup, undefined);
   const isSignup = mode === "signup";
+  const staffLogin = next.startsWith("/admin");
   const field = "h-12 w-full rounded-lg border border-input bg-card px-3.5 text-base text-foreground outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/25";
   const q = `?next=${encodeURIComponent(next)}`;
 
@@ -34,7 +38,7 @@ export function AuthForm({ mode, next, panel, paused = false, googleReady = fals
       <div className="flex min-w-0 flex-[1_1_520px] flex-col">
         <header className="flex items-center justify-between gap-4 px-4 pt-1.5">
           <Link href="/" aria-label="Mathflex home" className="tap relative inline-block"><SiteLogo /></Link>
-          <Link href="/" className="inline-flex min-h-11 items-center tablet:min-h-0 text-sm font-bold text-secondary-foreground hover:text-foreground">← Back to home</Link>
+          <Link href="/" className="inline-flex min-h-11 items-center tablet:pointer-fine:min-h-0 text-sm font-bold text-secondary-foreground hover:text-foreground">← Back to home</Link>
         </header>
         <main id="main" className="grid flex-1 place-items-center px-4 py-10">
           <div className="w-[min(420px,100%)] animate-mf-rise">
@@ -50,17 +54,9 @@ export function AuthForm({ mode, next, panel, paused = false, googleReady = fals
             {error && GOOGLE_ERRORS[error] && (
               <p role="alert" className="mt-6 rounded-lg bg-bad/8 px-3.5 py-2.5 text-sm font-semibold text-foreground">{GOOGLE_ERRORS[error]}</p>
             )}
-            {!(isSignup && paused) && (
+            {!(isSignup && paused) && firebase && (firebase.phone || staffLogin) && (
               <>
-                {googleReady ? (
-                  <a href={`/api/auth/google?next=${encodeURIComponent(next)}`} className="mt-6 flex h-12 w-full items-center justify-center gap-3 rounded-lg border border-border bg-card text-[15px] font-bold text-foreground shadow-[0_1px_4px_0_rgb(0_0_0/0.06)] transition hover:bg-muted">
-                    <GoogleMark /> Continue with Google
-                  </a>
-                ) : (
-                  <span aria-disabled className="mt-6 flex h-12 w-full cursor-not-allowed items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-muted/50 text-[15px] font-bold text-muted-foreground" title="Google sign-in is being set up">
-                    <GoogleMark /> Continue with Google <span className="text-xs font-semibold">(coming soon)</span>
-                  </span>
-                )}
+                <FirebaseSignIn config={firebase} next={next} field={field} google={staffLogin} />
                 <div className="mt-5 flex items-center gap-3 text-xs font-bold uppercase tracking-[0.08em] text-muted-foreground" aria-hidden>
                   <span className="h-px flex-1 bg-border" />or use email<span className="h-px flex-1 bg-border" />
                 </div>
@@ -153,7 +149,7 @@ export function AuthForm({ mode, next, panel, paused = false, googleReady = fals
                 </div>
                 {panel.rows.map((r, i) => (
                   <div key={r.title} className="flex items-center gap-3 border-b border-border px-4 py-3 last:border-b-0">
-                    <span className="grid h-[30px] w-11 shrink-0 place-items-center rounded-md text-xs font-black text-white" style={{ background: `linear-gradient(155deg, ${r.coverFrom}, ${r.coverTo})` }}>{r.symbol}</span>
+                    <span className="relative grid h-[30px] w-11 shrink-0 place-items-center overflow-hidden rounded-md text-xs font-black text-white" style={{ background: `linear-gradient(155deg, ${r.coverFrom}, ${r.coverTo})` }}>{r.coverImage ? <PosterImage src={r.coverImage} sizes="44px" /> : r.symbol}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-bold">{r.title}</span>
                       <span className="mt-1.5 block h-1 rounded-full bg-muted"><span className="block h-full rounded-full bg-primary" style={{ width: `${[62, 24, 88][i] ?? 40}%` }} /></span>
@@ -172,16 +168,5 @@ export function AuthForm({ mode, next, panel, paused = false, googleReady = fals
         </aside>
       )}
     </div>
-  );
-}
-
-function GoogleMark() {
-  return (
-    <svg className="size-5" viewBox="0 0 48 48" aria-hidden>
-      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
-      <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
-      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
-      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
-    </svg>
   );
 }

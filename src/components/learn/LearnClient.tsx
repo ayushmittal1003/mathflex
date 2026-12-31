@@ -25,6 +25,10 @@ export function LearnClient(props: {
   questions: QuizQuestion[];
   resources: { id: string; title: string; type: string; url: string }[];
   isPreviewOnly: boolean;
+  // False: students may drag anywhere and reaching the end counts as watched.
+  requireWatch: boolean;
+  // Seconds of free video before the paywall; only set for a free preview.
+  previewSec?: number;
   sound: boolean;
   related: { slug: string; title: string }[];
   user: { name: string; avatarColor: string; streak: number; xp: number } | null;
@@ -136,7 +140,7 @@ export function LearnClient(props: {
         <div className="mt-4 flex flex-wrap items-start gap-6">
           <div className="min-w-0 flex-[1_1_640px]">
             <div className="-mx-4 overflow-hidden tablet:mx-0 tablet:rounded-xl tablet:shadow-[0_30px_60px_-34px_rgb(80_20_0/0.55)]">
-              <VideoPlayer playback={props.playback} initialWatched={props.initialWatched} onProgress={onProgress} />
+              <VideoPlayer playback={props.playback} initialWatched={props.initialWatched} onProgress={onProgress} countSeeks={!props.requireWatch} limitSec={props.isPreviewOnly ? props.previewSec : undefined} upgradeHref={`/chapter/${chapter.slug}`} />
             </div>
             <div className="mt-4.5 flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
               <div className="min-w-0">
@@ -165,8 +169,28 @@ export function LearnClient(props: {
               ))}
             </div>
             <div className="animate-mf-rise py-5" key={tab}>
+              {tab === "practice" && !props.isPreviewOnly && (
+                // Entry to the chapter-wide practice page: instant answers or the timed JEE-style test.
+                <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-primary/25 bg-selected p-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold">Practise like the real exam</p>
+                    <p className="text-sm text-muted-foreground">A timed test in the JEE computer-based layout, with your score and full solutions at the end.</p>
+                  </div>
+                  <Link href={`/practice/${chapter.slug}?mode=exam`} className="inline-flex h-11 shrink-0 items-center rounded-lg bg-primary px-5 text-sm font-bold text-primary-foreground hover:brightness-108">Take a timed test</Link>
+                  <Link href={`/practice/${chapter.slug}`} className="inline-flex h-11 shrink-0 items-center rounded-lg border border-border bg-card px-4 text-sm font-bold hover:border-foreground/40">All DPPs &amp; PYQs</Link>
+                </div>
+              )}
               {tab === "practice" && (
-                <Quiz questions={props.questions} locked={!videoDone || props.isPreviewOnly} sound={props.sound} onAllAnswered={onAllAnswered} />
+                props.questions.length || props.isPreviewOnly ? (
+                  <Quiz questions={props.questions} locked={!videoDone || props.isPreviewOnly} sound={props.sound} onAllAnswered={onAllAnswered} />
+                ) : (
+                  // DPPs and PYQs live at chapter level: send students to the chapter's practice page.
+                  <div className="rounded-xl border border-border bg-card p-6 text-center">
+                    <p className="font-bold">Practise this chapter&apos;s DPPs and PYQs</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Instant answers after every question, or a timed test in the JEE exam layout. PDFs are there to download too.</p>
+                    <Link href={`/practice/${chapter.slug}`} className="mt-4 inline-flex h-11 items-center rounded-lg bg-primary px-5 text-sm font-bold text-primary-foreground hover:brightness-108">Open chapter practice</Link>
+                  </div>
+                )
               )}
               {tab === "notes" && (
                 props.resources.length ? (
@@ -238,6 +262,7 @@ export function LearnClient(props: {
               <div className="mt-3 grid gap-2">
                 <button type="button" onClick={() => setTab("notes")} className="flex min-h-11 items-center justify-between gap-2.5 rounded-lg bg-muted px-3 py-2.5 text-left text-sm font-bold">Notes<span className="text-xs font-semibold text-muted-foreground">{props.resources.length || "—"}</span></button>
                 <button type="button" onClick={() => setTab("practice")} className="flex min-h-11 items-center justify-between gap-2.5 rounded-lg bg-muted px-3 py-2.5 text-left text-sm font-bold">Practice questions<span className="text-xs font-semibold text-muted-foreground">{props.questions.length || "—"}</span></button>
+                {!props.isPreviewOnly && <Link href={`/practice/${chapter.slug}?mode=exam`} className="flex min-h-11 items-center justify-between gap-2.5 rounded-lg bg-muted px-3 py-2.5 text-sm font-bold hover:bg-selected">Exam mode<span className="text-xs font-semibold text-primary">Timed test →</span></Link>}
               </div>
             </div>
           </aside>
@@ -247,7 +272,7 @@ export function LearnClient(props: {
       {showIntro && props.intro && props.intro.kind !== "none" && (
         <div className="fixed inset-0 z-[75] grid place-items-center bg-black/80 p-4 backdrop-blur">
           <div className="animate-pop w-full max-w-2xl">
-            <p className="mb-3 text-center text-xl font-extrabold tracking-[-0.02em] text-white">A quick hello before you start 👋</p>
+            <p className="mb-3 text-center text-xl font-extrabold tracking-[-0.02em] text-white">How to prepare for this chapter</p>
             <VideoPlayer playback={props.intro} initialWatched={0} onProgress={() => {}} />
             <button
               onClick={() => { setShowIntro(false); markIntroSeen(chapter.id); try { localStorage.setItem(`mf-intro-${chapter.id}`, "1"); } catch {} }}

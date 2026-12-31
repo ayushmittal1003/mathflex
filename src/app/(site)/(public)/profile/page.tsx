@@ -3,10 +3,13 @@ import { requestNow } from "@/lib/time";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
-import { inr } from "@/lib/format";
+import { accountContact, inr } from "@/lib/format";
 import { levelFromXp } from "@/lib/gamification";
 import { logout } from "@/app/actions/auth";
 import { ProfileForm } from "@/components/site/web/ProfileForm";
+import { VerifyPhone } from "@/components/site/web/VerifyPhone";
+import { firebaseWebConfig } from "@/lib/firebase";
+import { isStaff } from "@/lib/permissions";
 import { button, container, cx, tone } from "@/components/site/web/ui";
 import { privateMetadata } from "@/lib/seo/metadata";
 
@@ -29,6 +32,7 @@ export default async function Profile() {
   const active = ents.filter((e) => e.expiresAt.getTime() > now);
   const soon = active.filter((e) => e.expiresAt.getTime() - now < 30 * 86_400_000).length;
   const lvl = levelFromXp(user.xp);
+  const firebase = firebaseWebConfig();
 
   return (
     <div className={cx(container.detail, "pb-28 pt-[calc(86px+36px)]")}>
@@ -40,7 +44,7 @@ export default async function Profile() {
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-[clamp(28px,3.6vw,44px)] font-extrabold leading-[1.05] tracking-[-0.04em]">{user.name}</h1>
           <p className="mt-1 text-[15px] text-secondary-foreground">
-            {user.email} · Member since {user.createdAt.toLocaleDateString("en-IN", { month: "short", year: "numeric" })}
+            {accountContact(user.email)} · Member since {user.createdAt.toLocaleDateString("en-IN", { month: "short", year: "numeric" })}
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-sm font-extrabold">
@@ -56,6 +60,19 @@ export default async function Profile() {
           <h2 className="text-xl font-extrabold tracking-[-0.025em]">Your details</h2>
           <p className="mt-1 text-sm text-muted-foreground">Your mobile number is needed to pay and for call bookings.</p>
           <div className="mt-6"><ProfileForm user={user} /></div>
+          {!isStaff(user.role) && (user.verifiedPhone || firebase?.phone) && (
+            <div className="mt-8 border-t border-border pt-6">
+              <h3 className="text-base font-extrabold tracking-[-0.015em]">Log in with your mobile number</h3>
+              {user.verifiedPhone ? (
+                <p className="mt-1 text-sm text-secondary-foreground">Verified: {user.verifiedPhone.replace(/^\+91/, "+91 ")}. You can log in with an OTP sent to this number.</p>
+              ) : (
+                <>
+                  <p className="mb-4 mt-1 text-sm text-secondary-foreground">Verify your number once to log in to this account with an OTP. Your chapters stay with you.</p>
+                  <VerifyPhone config={firebase!} initial={user.phone ?? ""} />
+                </>
+              )}
+            </div>
+          )}
         </section>
 
         <div className="grid gap-6">
@@ -92,9 +109,13 @@ export default async function Profile() {
                   <li key={m.id} className="flex items-center justify-between gap-3 rounded-lg bg-muted px-4 py-3 text-sm">
                     <span className="min-w-0">
                       <span className="block font-bold">{settings.mentorshipTitle}</span>
-                      <span className="text-muted-foreground">{m.scheduledAt ? m.scheduledAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) : m.status.toLowerCase()}</span>
+                      <span className="text-muted-foreground">{m.scheduledAt ? m.scheduledAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) : m.status === "REQUESTED" ? "Not booked yet" : m.status === "SUGGESTED" ? "Waiting for confirmation" : m.status.toLowerCase()}</span>
                     </span>
-                    {m.meetLink && <a href={m.meetLink} className={cx(button.sm, tone.primaryFlat)}>Join</a>}
+                    {m.meetLink && m.status === "SCHEDULED" ? (
+                      <a href={m.meetLink} target="_blank" rel="noreferrer" className={cx(button.sm, tone.primaryFlat)}>Join</a>
+                    ) : m.status === "REQUESTED" || m.status === "SUGGESTED" || m.status === "SCHEDULED" ? (
+                      <Link href={`/book-call/${m.id}`} className={cx(button.sm, m.status === "REQUESTED" ? tone.primaryFlat : tone.secondary)}>{m.status === "REQUESTED" ? "Book a time" : "View"}</Link>
+                    ) : null}
                   </li>
                 ))}
               </ul>

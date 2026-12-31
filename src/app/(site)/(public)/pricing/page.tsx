@@ -54,14 +54,14 @@ export default async function PricingPage() {
 
   return (
     <>
-      <WashHero green>
+      <WashHero>
         <div className="px-6 pt-10 text-center">
           <Eyebrow dot="ok" onWash>No subscriptions · Pay once</Eyebrow>
           <h1 className={cx(heroH1, "mt-6")}>
-            Pay only for what you <Mark onWash>need<Caret green /></Mark>
+            Pay only for what you <Mark onWash>need<Caret /></Mark>
           </h1>
           <p className={cx(heroLead, "mt-5.5 max-w-[580px]")}>
-            Watch any chapter&apos;s free preview, then buy one chapter or a full course. You pay once, with no monthly fees.
+            Watch any chapter&apos;s free preview, then buy one chapter or a full course. You pay once, with no monthly fees, and your access runs for the period shown on each plan.
           </p>
         </div>
         <PricingTiers courses={courses} minPrice={minPrice} maxPrice={maxPrice} chapterAccess={chapterAccess} />
@@ -75,9 +75,9 @@ export default async function PricingPage() {
 
       <section className="py-12 tablet:py-20">
         <div className="px-6 text-center">
-          <Eyebrow dot="ok">Before you check out</Eyebrow>
+          <Eyebrow>Before you check out</Eyebrow>
           <h2 className="mx-auto mt-6 max-w-[860px] text-[clamp(28px,5.2vw,64px)] font-extrabold leading-[1.02] tracking-[-0.045em] text-balance">
-            A few ways to get <Mark green>more</Mark> for less.
+            A few ways to get <Mark>more</Mark> for less.
           </h2>
         </div>
         <div className="mx-auto mt-14 grid w-[min(1180px,calc(100%-var(--gutter)*2))] grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-x-7 gap-y-12">
@@ -85,7 +85,7 @@ export default async function PricingPage() {
             <AddOn dot="primary" kicker="Add-on" title={`1:1 call with ${names.short}`}>
               <div className="mt-3 flex items-baseline gap-2"><span className="text-[32px] font-extrabold tracking-[-0.04em]">{inr(mentorship.mentorshipPrice)}</span><span className="text-sm text-muted-foreground">per call</span></div>
               <p className="mt-2.5 text-[15px] leading-[1.6] text-secondary-foreground">{mentorship.mentorshipBlurb}</p>
-              <Link href="/book-a-call" className="mt-1.5 inline-flex min-h-11 items-center tablet:min-h-0 text-sm font-bold text-primary">Book a call with {names.short} →</Link>
+              <Link href="/book-a-call" className="mt-1.5 inline-flex min-h-11 items-center tablet:pointer-fine:min-h-0 text-sm font-bold text-primary">Book a call with {names.short} →</Link>
             </AddOn>
           )}
           {coupon && (

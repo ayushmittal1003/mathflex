@@ -1,3 +1,5 @@
+import { PosterImage } from "@/components/site/web/PosterImage";
+import { HoverClip } from "@/components/site/web/HoverClip";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isStaff } from "@/lib/permissions";
@@ -7,11 +9,13 @@ import { getSettings } from "@/lib/settings";
 import { computePartStates, hasChapterAccess } from "@/lib/access";
 import { getCatalog } from "@/lib/catalog";
 import { duration, inr, pctOff, validity } from "@/lib/format";
-import { chapterFaqs, instructor, instructorChapterLine, instructorNames } from "@/lib/site-content";
+import { chapterFaqs, instructor, instructorChapterLine, instructorNames, mentorProfile } from "@/lib/site-content";
 import { getPublicCoupon } from "@/components/site/web/data";
 import { WashHero } from "@/components/site/web/WashHero";
 import { CheckIcon, LockIcon, PlayIcon, posterBg } from "@/components/site/web/primitives";
 import { AddToCartButton, BuyNow } from "@/components/site/web/CartButtons";
+import { HoverPreview } from "@/components/site/web/HoverPreview";
+import { playbackFor } from "@/lib/video";
 import { FaqList } from "@/components/site/web/FaqList";
 import { VideoFrame } from "@/components/site/web/VideoFrame";
 import { ChapterCard } from "@/components/site/web/ChapterCard";
@@ -20,6 +24,7 @@ import { clock } from "@/components/site/web/home/types";
 import { buildMetadata, chapterBlurb } from "@/lib/seo/metadata";
 import { getChapterSeo } from "@/lib/seo/queries";
 import { JsonLd } from "@/components/seo/JsonLd";
+import { MetaViewContent } from "@/components/site/web/MetaViewContent";
 import * as schema from "@/lib/seo/schema";
 import { Breadcrumbs } from "@/components/site/web/Breadcrumbs";
 
@@ -59,6 +64,10 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
   if (!chapter || (!chapter.isPublished && !isStaff(user?.role))) notFound();
 
   const owned = await hasChapterAccess(user?.id, chapter.id);
+  // Bought before, directly or through a course, and it has run out: this page is where they renew.
+  const expired = user && !owned
+    ? await db.entitlement.findFirst({ where: { userId: user.id, expiresAt: { lte: new Date() }, OR: [{ chapterId: chapter.id }, { course: { chapters: { some: { chapterId: chapter.id } } } }] }, orderBy: { expiresAt: "desc" }, select: { expiresAt: true } })
+    : null;
   const progress = user ? await db.partProgress.findMany({ where: { userId: user.id, partId: { in: chapter.parts.map((p) => p.id) } } }) : [];
   const progMap = new Map(progress.map((p) => [p.partId, p]));
   const freeOn = settings.features.freePreviews;
@@ -115,11 +124,13 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
   const sectionH2 = "mt-14 scroll-mt-[150px] border-b-2 border-foreground pb-3.5 text-[clamp(26px,2.8vw,34px)] font-extrabold tracking-[-0.035em]";
   const playHref = !chapter.parts.length ? null : owned ? `/learn/${chapter.slug}?part=${resumePart?.order ?? 1}` : preview ? `/learn/${chapter.slug}?part=${preview.order}` : null;
   const heroPart = owned ? resumePart : preview ?? chapter.parts[0];
+  const heroThumb = heroPart?.thumbnailUrl ?? chapter.coverImage;
 
   const published = chapter.isPublished;
 
   return (
     <>
+      <MetaViewContent id={chapter.id} name={chapter.title} value={chapter.price} kind="chapter" />
       {published && (
         <JsonLd
           data={schema.course({
@@ -186,13 +197,18 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
               </div>
             ) : (
               <>
+                {expired && (
+                  <p role="status" className="mt-6 rounded-lg bg-bad/10 px-4 py-3 text-sm leading-[1.5] text-foreground">
+                    <b>Your access expired on {expired.expiresAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}.</b> Your progress is saved. Buy it again to continue from where you left off.
+                  </p>
+                )}
                 <div className="mt-7">
                   <div className="flex flex-wrap items-baseline gap-2">
                     <span className="text-[40px] font-extrabold tracking-[-0.035em]">{inr(chapter.price)}</span>
                     {chapter.mrp > chapter.price && <span className="text-base text-muted-foreground line-through">{inr(chapter.mrp)}</span>}
                     {off > 0 && <span className="rounded-md bg-ok px-2 py-0.5 text-xs font-extrabold text-white">{off}% OFF</span>}
                   </div>
-                  <div className="mt-0.5 text-[13px] text-secondary-foreground">{validity(chapter.validityDays)} access · all parts, DPPs, PYQs &amp; notes</div>
+                  <div className="mt-0.5 text-[13px] text-secondary-foreground">{validity(chapter.validityDays)} access, then it expires and can be renewed · all parts, DPPs, PYQs &amp; notes</div>
                 </div>
                 <div className="mt-5.5 flex flex-wrap gap-2.5">
                   <BuyNow item={item} />
@@ -204,9 +220,16 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
 
           {/* Player poster: opens the existing player (free preview, or resume when owned). */}
           <div className="order-1 min-w-0 flex-[1.15_1_360px] overflow-hidden rounded-xl border-[6px] border-foreground bg-foreground shadow-[0_40px_80px_-30px_rgb(80_20_0/0.5)]">
+            <HoverPreview
+              playback={!owned && preview ? playbackFor(preview.videoProvider, preview.videoRef) : { kind: "none" }}
+              limitSec={preview?.previewSec ?? 180}
+              upgradeHref="#"
+            >
             <div className="relative aspect-[16/10] overflow-hidden text-white" style={posterBg(chapter.coverFrom, chapter.coverTo)}>
-              <div className={cx("absolute -right-5 top-1/2 -translate-y-1/2 whitespace-nowrap font-black leading-none tracking-[-0.05em] text-white/16", chapter.symbol.length > 2 ? "text-[160px] tablet:text-[200px]" : "text-[240px] tablet:text-[320px]")}>{chapter.symbol}</div>
-              <div className="absolute inset-0 bg-[linear-gradient(90deg,rgb(0_0_0/0.55),rgb(0_0_0/0.05)_70%),linear-gradient(transparent_50%,rgb(0_0_0/0.65))]" />
+              {heroThumb && <PosterImage src={heroThumb} sizes="(max-width: 900px) 100vw, 640px" />}
+              {!heroThumb && <div className={cx("absolute -right-5 top-1/2 -translate-y-1/2 whitespace-nowrap font-black leading-none tracking-[-0.05em] text-white/16", chapter.symbol.length > 2 ? "text-[160px] tablet:text-[200px]" : "text-[240px] tablet:text-[320px]")}>{chapter.symbol}</div>}
+              <div className={cx("absolute inset-0", heroThumb ? "bg-[linear-gradient(transparent_55%,rgb(0_0_0/0.65))]" : "bg-[linear-gradient(90deg,rgb(0_0_0/0.55),rgb(0_0_0/0.05)_70%),linear-gradient(transparent_50%,rgb(0_0_0/0.65))]")} />
+              {(owned || !preview) && <HoverClip chapterId={chapter.id} />}
               <span className="absolute left-4.5 top-4 rounded-md bg-white px-2 py-1 text-xs font-extrabold uppercase tracking-[0.06em] text-black">
                 {owned ? "Your chapter" : preview ? "Free preview" : "Preview"}
               </span>
@@ -224,6 +247,7 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
                 </div>
               )}
             </div>
+            </HoverPreview>
           </div>
         </div>
       </WashHero>
@@ -287,7 +311,7 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
                 <div className="flex items-center gap-5 border-b border-border py-5">
                   <span className="w-7 shrink-0 text-[26px] font-extrabold tracking-[-0.03em] text-muted-foreground">{p.order}</span>
                   <span className="relative aspect-[16/10] w-24 shrink-0 overflow-hidden rounded-lg text-white tablet:w-[120px]" style={posterBg(chapter.coverFrom, chapter.coverTo)}>
-                    <span className="absolute -right-1.5 top-1/2 -translate-y-1/2 whitespace-nowrap text-[56px] font-black leading-none text-white/20">{chapter.symbol}</span>
+                    {(p.thumbnailUrl ?? chapter.coverImage) ? <PosterImage src={(p.thumbnailUrl ?? chapter.coverImage)!} sizes="120px" /> : <span className="absolute -right-1.5 top-1/2 -translate-y-1/2 whitespace-nowrap text-[56px] font-black leading-none text-white/20">{chapter.symbol}</span>}
                     <span className={cx("absolute inset-0 grid place-items-center", st === "locked" ? "bg-black/45" : "bg-black/15")}>
                       <span className={cx("grid size-[34px] place-items-center rounded-full", st === "locked" ? "bg-white/20 text-white" : st === "done" ? "bg-ok text-white" : "bg-white text-primary")}>
                         {st === "locked" ? <LockIcon className="size-[13px]" /> : st === "done" ? <CheckIcon className="size-3.5" strokeWidth={3.5} /> : <PlayIcon className="size-3" />}
@@ -352,12 +376,12 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
 
             <h2 id="instructor" className={sectionH2}>Your instructor</h2>
             <div className="mt-5.5 flex flex-wrap items-center gap-x-6 gap-y-5">
-              <VideoFrame videoId={instructor.introVideoId} className="aspect-[16/10] w-[200px] shrink-0 !border-4 [&_span]:!text-xs" />
+              <VideoFrame videoId={instructor.introVideoId} className="aspect-[16/10] w-full max-w-[360px] shrink-0 !border-4 tablet:w-[200px] [&_span]:!text-xs" />
               <div className="min-w-0 flex-[1_1_260px]">
                 <div className="text-xl font-extrabold tracking-[-0.02em]">{names.full}</div>
-                <div className="mt-0.5 text-sm text-muted-foreground">{instructor.title} · {instructor.studentsGuided} JEE aspirants mentored</div>
+                <div className="mt-0.5 text-sm text-muted-foreground">{mentorProfile(settings).title} · {instructor.studentsGuided} JEE aspirants mentored</div>
                 <p className="mt-2.5 text-[15px] leading-[1.6] text-secondary-foreground">{names.short} {instructorChapterLine}</p>
-                <Link href="/about" className="mt-1 inline-flex min-h-11 items-center tablet:min-h-0 text-sm font-bold text-primary">More about {names.short} →</Link>
+                <Link href="/about" className="mt-1 inline-flex min-h-11 items-center tablet:pointer-fine:min-h-0 text-sm font-bold text-primary">More about {names.short} →</Link>
               </div>
             </div>
 
@@ -411,7 +435,7 @@ export default async function ChapterPage({ params }: { params: Promise<{ slug: 
           <div className="mx-auto w-[min(1180px,calc(100%-var(--gutter)*2))]">
             <div className="flex items-baseline justify-between gap-4">
               <h2 className="text-[clamp(26px,3vw,38px)] font-extrabold tracking-[-0.035em]">More Class {chapter.classLevel} chapters</h2>
-              <Link href={`/chapters?class=${chapter.classLevel}`} className="inline-flex min-h-11 items-center tablet:min-h-0 whitespace-nowrap text-sm font-bold text-primary">All chapters →</Link>
+              <Link href={`/chapters?class=${chapter.classLevel}`} className="inline-flex min-h-11 items-center tablet:pointer-fine:min-h-0 whitespace-nowrap text-sm font-bold text-primary">All chapters →</Link>
             </div>
             <div className="mt-7 grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-5">
               {related.map((c, i) => <ChapterCard key={c.id} c={c} index={i} />)}

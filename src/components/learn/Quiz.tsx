@@ -1,4 +1,5 @@
 "use client";
+import { MathText } from "@/components/MathText";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Bookmark, BookmarkCheck, Check, X, ChevronRight, Lock, RotateCcw, Zap } from "lucide-react";
 import { answerQuestion, toggleBookmark } from "@/app/actions/learn";
@@ -93,7 +94,7 @@ export function Quiz({
       </div>
 
       {/* progress dots */}
-      <div className="no-scrollbar mb-4 flex gap-1.5 overflow-x-auto pb-1">
+      <div className="no-scrollbar mb-4 flex gap-1.5 overflow-x-auto p-1">
         {visible.map((v, i) => {
           const r = results[v.id];
           return (
@@ -116,7 +117,7 @@ export function Quiz({
           {xpPop && <span className="animate-pop absolute right-5 top-5 flex items-center gap-1 rounded-full bg-xp px-3 py-1 text-sm font-bold text-white"><Zap className="size-4" /> +{xpPop} XP</span>}
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
             <span className={`rounded-md px-2 py-0.5 ${q.type === "PYQ" ? "bg-gold/20 text-foreground" : "bg-primary/10 text-primary"}`}>{q.type}</span>
-            {q.exam && <span className="rounded-md bg-surface-2 px-2 py-0.5 text-muted-foreground">{q.exam}{q.year ? ` ${q.year}` : ""}</span>}
+            {(q.exam || q.year) && <span className="rounded-md bg-gold/20 px-2 py-0.5 font-semibold text-foreground">{[q.exam, q.year].filter(Boolean).join(" ")}</span>}
             <span className="text-muted-foreground">{["", "Easy", "Medium", "Hard"][q.difficulty]}</span>
             <button
               onClick={async () => setMarks({ ...marks, [q.id]: await toggleBookmark(q.id) })}
@@ -126,7 +127,7 @@ export function Quiz({
               {marks[q.id] ? <BookmarkCheck className="size-5 fill-primary text-primary" /> : <Bookmark className="size-5 text-muted-foreground" />}
             </button>
           </div>
-          <p className="mt-3 whitespace-pre-line text-lg font-semibold leading-relaxed">{q.prompt}</p>
+          <p className="mt-3 whitespace-pre-line text-lg font-semibold leading-relaxed"><MathText text={q.prompt} /></p>
           <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
             {q.options.map((opt, i) => {
               const isAns = res && i === res.correctIndex;
@@ -143,7 +144,7 @@ export function Quiz({
                   <span className={`grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold ${isAns ? "bg-ok text-white" : isWrongPick ? "bg-bad text-white" : "bg-surface-2"}`}>
                     {isAns ? <Check className="size-4" strokeWidth={3} /> : isWrongPick ? <X className="size-4" strokeWidth={3} /> : "ABCD"[i]}
                   </span>
-                  {opt}
+                  <MathText text={opt} />
                 </button>
               );
             })}
@@ -154,7 +155,7 @@ export function Quiz({
               <p className={`font-bold ${res.isCorrect ? "text-ok" : "text-bad"}`}>
                 {res.isCorrect ? ["Nailed it! 🎯", "Correct! 🔥", "Too easy 😎"][idx % 3] : res.selected === null ? "Skipped" : "Not quite — here's how"}
               </p>
-              {res.solution && <p className="mt-1 whitespace-pre-line text-sm leading-relaxed">{res.solution}</p>}
+              {res.solution && <p className="mt-1 text-sm leading-relaxed"><MathText text={res.solution} /></p>}
             </div>
           )}
 

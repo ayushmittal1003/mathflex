@@ -1,3 +1,5 @@
+import { StatusForm } from "@/components/admin/StatusForm";
+import { WatchRule } from "@/components/admin/WatchRule";
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { notFound } from "next/navigation";
@@ -11,7 +13,10 @@ import { ConfirmButton, ActionButton } from "@/components/admin/ConfirmButton";
 import { VideoField } from "@/components/admin/VideoField";
 import { ResourceUploader } from "@/components/admin/ResourceUploader";
 import { QuestionImport } from "@/components/admin/QuestionImport";
+import { FileQuestionImport } from "@/components/admin/FileQuestionImport";
+import { deleteChapterQuestions } from "@/app/admin/questions/import-actions";
 import { SyncDuration } from "@/components/admin/SyncDuration";
+import { ChapterThumbnail } from "@/components/admin/ChapterThumbnail";
 import { AnswerFields } from "@/components/admin/AnswerFields";
 import { FORMAT_LABEL } from "@/lib/grading";
 import {
@@ -22,9 +27,9 @@ import type { Chapter, Part, Question, Resource } from "@/generated/prisma/clien
 // Reading a long PDF with Claude can take a while.
 export const maxDuration = 300;
 
-export default async function ChapterEditor({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; part?: string }> }) {
+export default async function ChapterEditor({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; part?: string; qtype?: string }> }) {
   await requireStaff("content");
-  const [{ id }, { tab = "details", part: partFilter }] = await Promise.all([params, searchParams]);
+  const [{ id }, { tab = "details", part: partFilter, qtype }] = await Promise.all([params, searchParams]);
   const isNew = id === "new";
   const chapter = isNew
     ? null
@@ -63,7 +68,7 @@ export default async function ChapterEditor({ params, searchParams }: { params: 
 
       {(isNew || tab === "details") && <DetailsForm chapter={chapter} />}
       {chapter && tab === "parts" && <PartsTab chapter={chapter} parts={chapter.parts} />}
-      {chapter && tab === "questions" && <QuestionsTab chapter={chapter} parts={chapter.parts} questions={chapter.questions} partFilter={partFilter} />}
+      {chapter && tab === "questions" && <QuestionsTab chapter={chapter} parts={chapter.parts} questions={chapter.questions} partFilter={partFilter} typeFilter={qtype === "DPP" || qtype === "PYQ" ? qtype : undefined} />}
       {chapter && tab === "notes" && <NotesTab chapter={chapter} resources={chapter.resources} />}
     </div>
   );
@@ -89,7 +94,7 @@ function DetailsForm({ chapter: c }: { chapter: Chapter | null }) {
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Price (₹)"><input name="price" type="number" min={0} defaultValue={c?.price ?? 299} required className="input" /></Field>
           <Field label="MRP (₹)" hint="Shown struck through"><input name="mrp" type="number" min={0} defaultValue={c?.mrp ?? 599} className="input" /></Field>
-          <Field label="Validity (days)"><input name="validityDays" type="number" min={1} defaultValue={c?.validityDays ?? 365} className="input" /></Field>
+          <Field label="Validity (days)"><input name="validityDays" type="number" min={1} defaultValue={c?.validityDays ?? 90} className="input" /></Field>
         </div>
       </Card>
       <Card title="JEE insights">
@@ -107,11 +112,18 @@ function DetailsForm({ chapter: c }: { chapter: Chapter | null }) {
           <Field label="Gradient from"><input name="coverFrom" type="color" defaultValue={c?.coverFrom ?? "#FF2E63"} className="input !h-11 !p-1" /></Field>
           <Field label="Gradient to"><input name="coverTo" type="color" defaultValue={c?.coverTo ?? "#7C3AED"} className="input !h-11 !p-1" /></Field>
           <Field label="Poster symbol" hint="e.g. ∫, Σ, lim"><input name="symbol" defaultValue={c?.symbol ?? "∫"} className="input" /></Field>
-          <Field label="Or upload a poster image" hint="2:3 portrait works best"><input name="coverFile" type="file" accept="image/*" className="text-xs" /></Field>
+          {!c && <Field label="Thumbnail" hint="16:9, used everywhere this chapter appears"><input name="coverFile" type="file" accept="image/png,image/jpeg,image/webp" className="text-xs" /></Field>}
         </div>
-        {c?.coverImage && <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" name="removeCover" /> Remove uploaded poster image</label>}
+        {c && (
+          <div className="mt-4">
+            <p className="mb-1 text-sm font-semibold">Thumbnail</p>
+            <p className="mb-2 text-xs text-muted">Used everywhere this chapter appears. 16:9, PNG, JPG or WebP, under 4 MB. Saves as soon as you pick a file. Without one, the gradient and symbol show.</p>
+            <ChapterThumbnail chapterId={c.id} title={c.title} url={c.coverImage} />
+          </div>
+        )}
         <div className="mt-5">
-          <p className="mb-1 text-sm font-semibold">30-second intro video (shown once after purchase)</p>
+          <p className="mb-1 text-sm font-semibold">How to prepare video (shown once, the first time a student opens this chapter after buying it)</p>
+          <p className="mb-2 text-xs text-muted">Only shows while &quot;How to prepare video&quot; is on in Admin → Settings &amp; features.</p>
           <VideoField defaultProvider={c?.introVideoProvider ?? "URL"} defaultRef={c?.introVideoRef ?? ""} bunnyReady={bunnyConfigured()} title={`${c?.title ?? "Chapter"} intro`} prefix="intro" />
         </div>
       </Card>
@@ -168,7 +180,7 @@ function PartsTab({ chapter, parts }: { chapter: Chapter; parts: (Part & { _coun
 
 function PartForm({ chapterId, part: p, bunny, nextOrder }: { chapterId: string; part: Part | null; bunny: boolean; nextOrder?: number }) {
   return (
-    <form action={savePart} className="space-y-4">
+    <StatusForm action={savePart} label={p ? "Save part" : "Add part"} resetOnOk={!p}>
       <input type="hidden" name="chapterId" value={chapterId} />
       {p && <input type="hidden" name="id" value={p.id} />}
       <div className="grid gap-4 sm:grid-cols-[90px_1fr]">
@@ -181,31 +193,63 @@ function PartForm({ chapterId, part: p, bunny, nextOrder }: { chapterId: string;
         <p className="mb-1 text-sm font-semibold">Video</p>
         <VideoField defaultProvider={p?.videoProvider ?? (bunny ? "BUNNY" : "URL")} defaultRef={p?.videoRef ?? ""} bunnyReady={bunny} title={p?.title ?? "Lecture"} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Duration (minutes)" hint="Auto-filled for Bunny"><input name="durationMin" type="number" step="0.5" defaultValue={p ? Math.round(p.durationSec / 6) / 10 : 60} className="input" /></Field>
         <Field label="XP reward"><input name="xpReward" type="number" defaultValue={p?.xpReward ?? 100} className="input" /></Field>
-        <Field label="Must watch (%)" hint="Before practice unlocks"><input name="watchThresholdPct" type="number" min={10} max={100} defaultValue={Math.round((p?.watchThreshold ?? 0.9) * 100)} className="input" /></Field>
       </div>
-      <Toggle name="isFreePreview" label="Free preview" hint="Anyone can watch this part without buying" defaultChecked={p?.isFreePreview} />
-      <SubmitButton>{p ? "Save part" : "Add part"}</SubmitButton>
-    </form>
+      <WatchRule defaultOn={p?.requireWatch ?? true} defaultPct={Math.round((p?.watchThreshold ?? 0.9) * 100)} />
+      <div className="grid gap-4 sm:grid-cols-[1fr_1fr]">
+        <Field label="Thumbnail" hint="Poster shown on the chapter page and when someone hovers the preview. 16:9 works best.">
+          {p?.thumbnailUrl && (
+            <div className="mb-2 flex items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={p.thumbnailUrl} alt="" className="h-14 w-24 rounded-md border border-border object-cover" />
+              <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" name="removeThumb" /> Remove</label>
+            </div>
+          )}
+          <input name="thumbFile" type="file" accept="image/png,image/jpeg,image/webp" className="input" />
+        </Field>
+        <Field label="Free preview length (minutes)" hint="How much of the video non-buyers can watch, 2 to 5. Needs “Free preview” on.">
+          <select name="previewMin" defaultValue={String((p?.previewSec ?? 180) / 60)} className="input">
+            {[2, 2.5, 3, 3.5, 4, 4.5, 5].map((m) => <option key={m} value={m}>{m} minutes</option>)}
+          </select>
+        </Field>
+      </div>
+      <Toggle name="isFreePreview" label="Free preview" hint="Anyone can watch the first minutes of this part. The rest unlocks when they buy." defaultChecked={p?.isFreePreview} />
+    </StatusForm>
   );
 }
 
-function QuestionsTab({ chapter, parts, questions, partFilter }: { chapter: Chapter; parts: Part[]; questions: Question[]; partFilter?: string }) {
-  const shown = partFilter ? questions.filter((q) => q.partId === partFilter) : questions;
+function QuestionsTab({ chapter, parts, questions, partFilter, typeFilter }: { chapter: Chapter; parts: Part[]; questions: Question[]; partFilter?: string; typeFilter?: "DPP" | "PYQ" }) {
+  const shown = questions.filter((q) => (!partFilter || q.partId === partFilter) && (!typeFilter || q.type === typeFilter));
   const partName = (id: string | null) => parts.find((p) => p.id === id)?.order;
   // Suggestions for the topic field: the chapter's JEE topics, part topics, and topics already used.
   const topics = [...new Set([...chapter.topTopics, ...parts.flatMap((p) => p.topics), ...questions.map((q) => q.topic ?? "")].filter(Boolean))];
+  const dpp = questions.filter((q) => q.type === "DPP").length;
+  const pyq = questions.length - dpp;
+  const ai = claudeConfigured();
+  const chip = (label: string, href: string, on: boolean) => (
+    <Link key={label} href={href} className={`rounded-full px-3 py-1.5 ${on ? "bg-fg text-bg" : "bg-surface-2 text-muted"}`}>{label}</Link>
+  );
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2 text-sm font-semibold">
-        <Link href={`/admin/chapters/${chapter.id}?tab=questions`} className={`rounded-full px-3 py-1.5 ${!partFilter ? "bg-fg text-bg" : "bg-surface-2 text-muted"}`}>All ({questions.length})</Link>
-        {parts.map((p) => (
-          <Link key={p.id} href={`/admin/chapters/${chapter.id}?tab=questions&part=${p.id}`} className={`rounded-full px-3 py-1.5 ${partFilter === p.id ? "bg-fg text-bg" : "bg-surface-2 text-muted"}`}>
-            Part {p.order} ({questions.filter((q) => q.partId === p.id).length})
-          </Link>
-        ))}
+      <p className="text-sm text-muted">DPPs and PYQs belong to the whole chapter. Students practise them from the chapter&apos;s practice page, with instant answers or in exam mode.</p>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="Upload DPPs"><FileQuestionImport chapterId={chapter.id} kind="DPP" aiOn={ai} direct={blobEnabled()} /></Card>
+        <Card title="Upload PYQs"><FileQuestionImport chapterId={chapter.id} kind="PYQ" aiOn={ai} direct={blobEnabled()} /></Card>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+        {chip(`All (${questions.length})`, `/admin/chapters/${chapter.id}?tab=questions`, !typeFilter && !partFilter)}
+        {chip(`DPPs (${dpp})`, `/admin/chapters/${chapter.id}?tab=questions&qtype=DPP`, typeFilter === "DPP")}
+        {chip(`PYQs (${pyq})`, `/admin/chapters/${chapter.id}?tab=questions&qtype=PYQ`, typeFilter === "PYQ")}
+        {questions.length > 0 && (
+          <span className="ml-auto flex flex-wrap gap-2">
+            {dpp > 0 && <ConfirmButton action={deleteChapterQuestions.bind(null, chapter.id, "DPP")} message={`Delete all ${dpp} DPP questions in “${chapter.title}”? Students' answers to them are deleted too. This can't be undone.`}>Delete all DPPs</ConfirmButton>}
+            {pyq > 0 && <ConfirmButton action={deleteChapterQuestions.bind(null, chapter.id, "PYQ")} message={`Delete all ${pyq} PYQ questions in “${chapter.title}”? Students' answers to them are deleted too. This can't be undone.`}>Delete all PYQs</ConfirmButton>}
+            <ConfirmButton action={deleteChapterQuestions.bind(null, chapter.id, "ALL")} message={`Delete ALL ${questions.length} questions in “${chapter.title}”? Students' answers to them are deleted too. This can't be undone.`}>Delete all {questions.length}</ConfirmButton>
+          </span>
+        )}
       </div>
       {shown.map((q, i) => (
         <details key={q.id} className="card group overflow-hidden">
@@ -226,7 +270,7 @@ function QuestionsTab({ chapter, parts, questions, partFilter }: { chapter: Chap
         </details>
       ))}
       <Card title="Add a question"><QuestionForm chapterId={chapter.id} parts={parts} q={null} defaultPart={partFilter} topics={topics} /></Card>
-      <Card title="Bulk import"><QuestionImport chapterId={chapter.id} /></Card>
+      <Card title="Bulk import (paste rows)"><QuestionImport chapterId={chapter.id} /></Card>
     </div>
   );
 }
@@ -272,7 +316,7 @@ function NotesTab({ chapter, resources }: { chapter: Chapter; resources: Resourc
   const ai = claudeConfigured();
   return (
     <div className="space-y-4">
-      <Card title="Upload short notes, formula sheets or mind maps">
+      <Card title="Upload handwritten notes, short notes, formula sheets or mind maps">
         <ResourceUploader chapterId={chapter.id} direct={blobEnabled()} />
       </Card>
       {resources.map((r) => (
@@ -281,7 +325,7 @@ function NotesTab({ chapter, resources }: { chapter: Chapter; resources: Resourc
             <FileText className="size-5 text-brand" />
             <span className="min-w-0 flex-1 truncate font-bold">{r.title}</span>
             <Badge>{r.type.replace("_", " ")}</Badge>
-            {r.includeInChatbot && (r.knowledgeText ? <Badge tone="ok">In FlexCare</Badge> : <Badge tone="gold">Not read yet</Badge>)}
+            {r.includeInChatbot && (r.knowledgeText ? <Badge tone="ok">In MathMate</Badge> : <Badge tone="gold">Not read yet</Badge>)}
             <ChevronDown className="size-5 transition group-open:rotate-180" />
           </summary>
           <form action={updateResource} className="space-y-4 border-t border-border p-4">
@@ -290,15 +334,15 @@ function NotesTab({ chapter, resources }: { chapter: Chapter; resources: Resourc
               <Field label="Title"><input name="title" defaultValue={r.title} className="input" /></Field>
               <Field label="Type">
                 <select name="type" defaultValue={r.type} className="input">
-                  <option value="NOTES">Short notes</option><option value="MINDMAP">Mind map</option><option value="FORMULA_SHEET">Formula sheet</option><option value="OTHER">Other</option>
+                  <option value="NOTES">Short notes</option><option value="HANDWRITTEN">Handwritten notes</option><option value="DPP_SHEET">DPP PDF</option><option value="PYQ_SHEET">PYQ PDF</option><option value="MINDMAP">Mind map</option><option value="FORMULA_SHEET">Formula sheet</option><option value="OTHER">Other</option>
                 </select>
               </Field>
             </div>
-            <Field label="What FlexCare knows from this file" hint="Auto-extracted on upload. Edit freely — this is exactly what the chatbot reads.">
+            <Field label="What MathMate knows from this file" hint="Auto-extracted on upload. Edit freely — this is exactly what the chatbot reads.">
               <textarea name="knowledgeText" rows={8} defaultValue={r.knowledgeText} className="input font-mono text-xs" />
             </Field>
             <div className="grid gap-1 sm:grid-cols-3">
-              <Toggle name="includeInChatbot" label="Teach FlexCare" defaultChecked={r.includeInChatbot} />
+              <Toggle name="includeInChatbot" label="Teach MathMate" defaultChecked={r.includeInChatbot} />
               <Toggle name="requiresPurchase" label="Buyers only" defaultChecked={r.requiresPurchase} />
               <Toggle name="isPublished" label="Published" defaultChecked={r.isPublished} />
             </div>

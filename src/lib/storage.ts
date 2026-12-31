@@ -1,8 +1,8 @@
 import "server-only";
-import { mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { mkdir, writeFile, readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { del, get, put, issueSignedToken, presignUrl } from "@vercel/blob";
+import { del, get, head, put, issueSignedToken, presignUrl } from "@vercel/blob";
 
 // File storage for PDFs, mind maps and poster images.
 //
@@ -16,7 +16,7 @@ const ROOT = path.join(process.cwd(), "storage");
 
 export const blobEnabled = () => !!process.env.BLOB_READ_WRITE_TOKEN;
 
-export type Folder = "resources" | "images";
+export type Folder = "resources" | "images" | "social";
 
 export function newKey(folder: Folder, filename: string) {
   const ext = path.extname(filename).toLowerCase().replace(/[^.a-z0-9]/g, "") || ".bin";
@@ -40,7 +40,7 @@ export async function saveFile(file: File, folder: Folder) {
 
 function safeKey(key: string) {
   const k = path.posix.normalize(key).replace(/^(\.\.(\/|$))+/, "");
-  if (!/^(resources|images)\/[^/]+$/.test(k)) throw new Error("bad key");
+  if (!/^(resources|images|social)\/[^/]+$/.test(k)) throw new Error("bad key");
   return k;
 }
 
@@ -63,6 +63,17 @@ export async function signedDownloadUrl(key: string, ttlSeconds = 600) {
   const token = await issueSignedToken({ pathname: k, operations: ["get"], validUntil });
   const { presignedUrl } = await presignUrl(token, { operation: "get", pathname: k, access: "private", validUntil });
   return presignedUrl;
+}
+
+// Size in bytes of a stored file, or null when it doesn't exist.
+export async function storedFileSize(key: string): Promise<number | null> {
+  const k = safeKey(key);
+  try {
+    if (blobEnabled()) return (await head(k)).size;
+    return (await stat(path.join(ROOT, k))).size;
+  } catch {
+    return null;
+  }
 }
 
 export function keyFromUrl(url: string) {

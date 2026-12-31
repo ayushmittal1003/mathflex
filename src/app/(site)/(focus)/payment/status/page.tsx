@@ -1,10 +1,16 @@
+import { PosterImage } from "@/components/site/web/PosterImage";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { SecureAccess } from "@/components/site/web/SecureAccess";
 import { PendingNote } from "@/components/site/web/PendingNote";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { getCurrentUser, requireUser } from "@/lib/auth";
+import { firebaseWebConfig } from "@/lib/firebase";
+import { validGuestOrderToken } from "@/lib/orders";
+import { GuestPaymentStatus } from "@/components/site/web/GuestPaymentStatus";
 import { getSettings } from "@/lib/settings";
-import { inr } from "@/lib/format";
-import { firstWeek, instructor, instructorNames, mentorshipCall } from "@/lib/site-content";
+import { accountContact, inr, isGuestEmail } from "@/lib/format";
+import { firstWeek, instructorNames, mentorshipCall } from "@/lib/site-content";
 import { PaidCelebration } from "@/components/site/PaidCelebration";
 import { PaymentPoller } from "@/components/site/PaymentPoller";
 import { SiteLogo } from "@/components/site/web/SiteLogo";
@@ -17,19 +23,28 @@ import { privateMetadata } from "@/lib/seo/metadata";
 export const metadata = privateMetadata("Payment status");
 
 // Payment status + thank you (Payment Status.dc.html, Thank You.dc.html). Same lookup and
-// polling as before: the order must belong to the signed-in user, PaymentPoller asks the
+// polling as before: the order must belong to the signed-in user (a guest gets
+// GuestPaymentStatus through their signed link instead), PaymentPoller asks the
 // server (which asks Cashfree) while it's pending, and PaidCelebration clears the cart once
 // it's paid. Payment method and Cashfree reference only show when Cashfree's stored data has them.
-export default async function PaymentStatus({ searchParams }: { searchParams: Promise<{ order?: string }> }) {
-  const { order: orderNo } = await searchParams;
-  const user = await requireUser("/my-learning");
+export default async function PaymentStatus({ searchParams }: { searchParams: Promise<{ order?: string; t?: string; manual?: string }> }) {
+  const { order: orderNo, t, manual } = await searchParams;
+  const viewer = await getCurrentUser();
+  // A guest's own link. An order that belongs to the person viewing gets the full page below.
+  if (orderNo && validGuestOrderToken(orderNo, t)) {
+    const guestOrder = await db.order.findUnique({ where: { orderNo }, include: { items: true } });
+    // Paid and not on an account yet: open one for them. If that can't happen, `manual` shows the login page.
+    if (guestOrder?.status === "PAID" && !guestOrder.userId && !viewer && !manual) redirect(`/api/payments/guest-access?order=${encodeURIComponent(orderNo)}&t=${encodeURIComponent(t!)}`);
+    if (guestOrder && (!viewer || guestOrder.userId !== viewer.id)) return <GuestPaymentStatus order={guestOrder} token={t!} firebase={firebaseWebConfig()} />;
+  }
+  const user = viewer ?? (await requireUser("/my-learning"));
   const settings = await getSettings();
   const order = orderNo ? await db.order.findFirst({ where: { orderNo, userId: user.id }, include: { items: true } }) : null;
 
   const chapterIds = order?.items.filter((i) => i.itemType === "CHAPTER").map((i) => i.itemId!) ?? [];
   const courseIds = order?.items.filter((i) => i.itemType === "COURSE").map((i) => i.itemId!) ?? [];
   const [chapters, courses, entitlements] = await Promise.all([
-    chapterIds.length ? db.chapter.findMany({ where: { id: { in: chapterIds } }, select: { id: true, slug: true, title: true, symbol: true, coverFrom: true, coverTo: true, classLevel: true, _count: { select: { parts: true } } } }) : [],
+    chapterIds.length ? db.chapter.findMany({ where: { id: { in: chapterIds } }, select: { id: true, slug: true, title: true, symbol: true, coverFrom: true, coverTo: true, coverImage: true, classLevel: true, _count: { select: { parts: true } } } }) : [],
     courseIds.length
       ? db.course.findMany({
           where: { id: { in: courseIds } },
@@ -46,6 +61,7 @@ export default async function PaymentStatus({ searchParams }: { searchParams: Pr
   const tax = order ? Math.max(0, order.total - (order.subtotal - order.discount)) : 0;
   const status = order?.status ?? "MISSING";
   const firstName = user.name.trim().split(" ")[0];
+  const guestAccount = isGuestEmail(user.email);
 
   const header = (
     <header className="border-b border-border bg-card">
@@ -145,17 +161,18 @@ export default async function PaymentStatus({ searchParams }: { searchParams: Pr
   const unlocked = [
     ...courses.map((c) => {
       const first = sortedCourseChapters(c)[0];
-      return { key: c.id, kind: "Course", title: c.title, sub: `${c.chapters.length} chapters${first ? ` · start with ${first.title}` : ""}`, until: until({ courseId: c.id }), href: first ? `/learn/${first.slug}` : "/my-learning", cta: first ? "Start Chapter 1" : "Open", symbol: "Σ", bg: "linear-gradient(135deg, var(--primary), var(--brand-2))" };
+      return { key: c.id, kind: "Course", title: c.title, sub: `${c.chapters.length} chapters${first ? ` · start with ${first.title}` : ""}`, until: until({ courseId: c.id }), href: first ? `/learn/${first.slug}` : "/my-learning", cta: first ? "Start Chapter 1" : "Open", symbol: "Σ", image: null, bg: "linear-gradient(135deg, var(--primary), var(--brand-2))" };
     }),
-    ...chapters.map((ch) => ({ key: ch.id, kind: "Chapter", title: ch.title, sub: `Class ${ch.classLevel} · ${ch._count.parts} parts · DPPs, PYQs, notes`, until: until({ chapterId: ch.id }), href: `/learn/${ch.slug}`, cta: "Start Part 1", symbol: ch.symbol, bg: `linear-gradient(155deg, ${ch.coverFrom}, ${ch.coverTo})` })),
+    ...chapters.map((ch) => ({ key: ch.id, kind: "Chapter", title: ch.title, sub: `Class ${ch.classLevel} · ${ch._count.parts} parts · DPPs, PYQs, notes`, until: until({ chapterId: ch.id }), href: `/learn/${ch.slug}`, cta: "Start Part 1", symbol: ch.symbol, image: ch.coverImage, bg: `linear-gradient(155deg, ${ch.coverFrom}, ${ch.coverTo})` })),
   ];
   const start = unlocked[0];
   const hasCall = paid.items.some((i) => i.itemType === "MENTORSHIP");
+  const callBooking = hasCall ? await db.mentorshipBooking.findFirst({ where: { orderId: paid.id, userId: user.id }, select: { id: true } }) : null;
   const steps = firstWeek.map((s, i) => ({ ...s, n: `0${i + 1}`, href: [start?.href ?? "/my-learning", "/#how", "/leaderboard"][i] })).filter((s) => s.href !== "/leaderboard" || settings.features.leaderboard);
 
   return (
     <div className="min-h-dvh bg-card">
-      <PaidCelebration />
+      <PaidCelebration orderNo={paid.orderNo} value={paid.total} ids={paid.items.map((i) => i.itemId ?? "mentorship-call")} />
       <div className="px-4 pt-4">
         <section className="relative overflow-hidden rounded-xl bg-wash pb-18">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-5.5 tablet:px-8">
@@ -169,19 +186,22 @@ export default async function PaymentStatus({ searchParams }: { searchParams: Pr
             <span className="inline-grid size-[84px] animate-mf-pop place-items-center rounded-full bg-ok shadow-[0_0_0_12px_color-mix(in_oklab,var(--ok)_18%,transparent),0_20px_40px_-14px_color-mix(in_oklab,var(--ok)_70%,transparent)]">
               <CheckIcon className="size-9.5 text-white" />
             </span>
-            <div className="mt-6.5 text-sm font-bold text-ok-strong">Payment successful · {inr(paid.total)}</div>
+            <div className="mt-6.5 text-sm font-bold text-ok-strong">Thank you! Your order is confirmed · {inr(paid.total)}</div>
             <h1 className="mx-auto mt-3.5 max-w-[960px] text-[clamp(36px,6.6vw,84px)] font-extrabold leading-[1.1] tablet:leading-none tracking-[-0.045em] text-balance">
-              You&apos;re in, {firstName}. Let&apos;s get you that <Mark onWash>seat<Caret /></Mark>
+              You&apos;re in{guestAccount ? "" : `, ${firstName}`}. Let&apos;s get you that <Mark onWash>seat<Caret /></Mark>
             </h1>
-            <p className="mx-auto mt-5 max-w-[560px] text-[17px] leading-[1.55] text-secondary-foreground text-pretty">Everything you bought is unlocked on your account.</p>
+            <p className="mx-auto mt-5 max-w-[560px] text-[17px] leading-[1.55] text-secondary-foreground text-pretty">Thank you for your purchase. Everything you bought is unlocked and ready to start now.</p>
             <div className="mt-7.5 cta-row">
               <Link href="/my-learning" className={cx(button.lg, tone.primary)}>Continue to My Learning</Link>
               {start && <Link href={start.href} className={cx(button.lg, tone.glass)}><PlayIcon className="size-3.5" /> Start {start.title}</Link>}
             </div>
           </div>
 
+          {guestAccount && <SecureAccess firebase={firebaseWebConfig()} className="mx-auto mt-10 w-[min(560px,calc(100%-var(--gutter)*2))]" />}
+
           <VideoFrame
-            videoId={instructor.welcomeVideoId}
+            videoId={settings.siteVideos.mentor.videoId || null}
+            poster={settings.siteVideos.mentor.poster}
             caption={`Welcome from ${instructorNames(settings).short}`}
             sub="What is Mathflex and how students benefit from it"
             className="mx-auto mt-12 aspect-video w-[min(720px,calc(100%-var(--gutter)*2))]"
@@ -195,7 +215,7 @@ export default async function PaymentStatus({ searchParams }: { searchParams: Pr
               </div>
               {unlocked.map((it, i) => (
                 <div key={it.key} className="flex animate-mf-rise flex-wrap items-center gap-4 border-b border-border px-5 py-4 last:border-b-0" style={{ animationDelay: `${i * 80}ms` }}>
-                  <span className={cx("grid aspect-[16/10] w-20 shrink-0 place-items-center rounded-lg font-black tracking-[-0.04em] text-white", it.symbol.length > 2 ? "text-sm" : "text-2xl")} style={{ background: it.bg }}>{it.symbol}</span>
+                  <span className={cx("relative grid aspect-[16/10] w-20 shrink-0 place-items-center overflow-hidden rounded-lg font-black tracking-[-0.04em] text-white", it.symbol.length > 2 ? "text-sm" : "text-2xl")} style={{ background: it.bg }}>{it.image ? <PosterImage src={it.image} sizes="80px" /> : it.symbol}</span>
                   <div className="min-w-0 flex-[1_1_200px]">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                       <span className={cx("rounded px-1.5 py-0.5 text-xs font-extrabold uppercase tracking-[0.06em]", it.kind === "Course" ? "bg-primary text-white" : "bg-muted text-secondary-foreground")}>{it.kind}</span>
@@ -215,9 +235,13 @@ export default async function PaymentStatus({ searchParams }: { searchParams: Pr
                   </span>
                   <div className="min-w-0 flex-[1_1_220px]">
                     <div className="text-base font-bold">{settings.mentorshipTitle}</div>
-                    <div className="mt-0.5 text-[13px] text-muted-foreground">{mentorshipCall.contactNote}</div>
+                    <div className="mt-0.5 text-[13px] text-muted-foreground">{callBooking && settings.calendlyUrl ? "Pick a time that suits you. The Google Meet link is emailed to you straight away." : mentorshipCall.contactNote}</div>
                   </div>
-                  <a href={`https://wa.me/${settings.whatsappNumber}`} target="_blank" rel="noreferrer" className="shrink-0 whitespace-nowrap rounded-lg bg-foreground px-3.5 py-2.5 text-[13px] font-bold text-white hover:brightness-130">WhatsApp us</a>
+                  {callBooking ? (
+                    <Link href={`/book-call/${callBooking.id}`} className="shrink-0 whitespace-nowrap rounded-lg bg-primary px-3.5 py-2.5 text-[13px] font-bold text-primary-foreground hover:brightness-108">Book your call</Link>
+                  ) : (
+                    <a href={`https://wa.me/${settings.whatsappNumber}`} target="_blank" rel="noreferrer" className="shrink-0 whitespace-nowrap rounded-lg bg-foreground px-3.5 py-2.5 text-[13px] font-bold text-white hover:brightness-130">WhatsApp us</a>
+                  )}
                 </div>
               )}
             </div>
@@ -251,7 +275,7 @@ export default async function PaymentStatus({ searchParams }: { searchParams: Pr
                 paid.paidAt && { k: "Date", v: paid.paidAt.toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) },
                 method && { k: "Paid with", v: method },
                 reference && { k: "Cashfree ref", v: reference },
-                { k: "Account", v: user.email },
+                { k: "Account", v: guestAccount ? (paid.contactEmail ?? "Guest account") : accountContact(user.email) },
               ].filter(Boolean).map((m) => (
                 <div key={(m as { k: string }).k} className="flex justify-between gap-4 border-b border-border py-3 text-sm">
                   <span className="text-muted-foreground">{(m as { k: string }).k}</span>

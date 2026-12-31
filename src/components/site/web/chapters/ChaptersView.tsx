@@ -1,23 +1,27 @@
 "use client";
+import { PosterImage } from "@/components/site/web/PosterImage";
+import { HoverClip } from "@/components/site/web/HoverClip";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { track } from "@/lib/track";
+import { useRouter } from "next/navigation";
 import { inr } from "@/lib/format";
 import { ChapterCard, type CardChapter } from "../ChapterCard";
 import { BottomSheet } from "../BottomSheet";
-import { Caret, CheckIcon, Eyebrow, LockIcon, Mark, PlayIcon, SectionHead } from "../primitives";
+import { Caret, CheckIcon, Eyebrow, LockIcon, Mark, MathSymbol, PlayIcon, SectionHead, cleanSymbol } from "../primitives";
 import { WashHero, heroH1, heroLead, splitH2 } from "../WashHero";
 import { cx } from "../ui";
 import { clock } from "../home/types";
 
 type Peek = {
-  id: string; slug: string; title: string; classLevel: number; price: number; mrp: number; coverFrom: string; coverTo: string; symbol: string; jeeWeightage: number;
+  id: string; slug: string; title: string; classLevel: number; price: number; mrp: number; coverFrom: string; coverTo: string; coverImage: string | null; symbol: string; jeeWeightage: number;
   parts: { id: string; order: number; title: string; durationSec: number; isFreePreview: boolean }[];
 };
 type Bundle = { id: string; slug: string; title: string; subtitle: string; price: number; mrp: number; chapterCount: number; breakeven: number | null };
 type Sort = "default" | "weight" | "price";
 const SORTS: [Sort, string][] = [["default", "Syllabus order"], ["weight", "Sort: JEE weightage"], ["price", "Sort: price, low to high"]];
 
-export function ChaptersView({ chapters, peek, bundles, initial }: { chapters: CardChapter[]; peek: Peek | null; bundles: Bundle[]; initial: { q: string; cls: number | "all"; sort: Sort } }) {
+export function ChaptersView({ chapters, top5, peek, bundles, initial }: { chapters: CardChapter[]; top5: (CardChapter & { formula: string | null; focus: string[] })[]; peek: Peek | null; bundles: Bundle[]; initial: { q: string; cls: number | "all"; sort: Sort } }) {
   const [q, setQ] = useState(initial.q);
   const [cls, setCls] = useState<number | "all">(initial.cls);
   const [sort, setSort] = useState<Sort>(initial.sort);
@@ -30,13 +34,11 @@ export function ChaptersView({ chapters, peek, bundles, initial }: { chapters: C
   const parts = chapters.map((c) => c.partsCount).filter(Boolean);
   const partsRange = parts.length ? (Math.min(...parts) === Math.max(...parts) ? `${Math.min(...parts)}` : `${Math.min(...parts)}–${Math.max(...parts)}`) : null;
   const popular = chapters.filter((c) => c.isTrending).slice(0, 4);
-  const top5 = [...chapters].filter((c) => c.jeeWeightage > 0).sort((a, b) => b.jeeWeightage - a.jeeWeightage).slice(0, 5);
   const best = bundles.length > 1 ? [...bundles].sort((a, b) => b.chapterCount - a.chapterCount)[0] : null;
   const breakeven = bundles.map((b) => b.breakeven).filter((n): n is number => !!n && n > 1).sort((a, b) => a - b)[0];
 
   const list = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    let l = chapters.filter((c) => (cls === "all" || c.classLevel === cls) && (!freeOnly || c.free) && (!term || c.title.toLowerCase().includes(term)));
+    let l = chapters.filter((c) => (cls === "all" || c.classLevel === cls) && (!freeOnly || c.free) && matchesChapter(c.title, q));
     if (sort === "weight") l = [...l].sort((a, b) => b.jeeWeightage - a.jeeWeightage);
     if (sort === "price") l = [...l].sort((a, b) => a.price - b.price);
     return l;
@@ -60,14 +62,7 @@ export function ChaptersView({ chapters, peek, bundles, initial }: { chapters: C
           <p className={cx(heroLead, "mt-5.5")}>
             Every chapter is split into {partsRange ? `${partsRange} parts` : "short parts"}, with DPPs, PYQs and notes. Buy just the one you need{minPrice !== null && `, from ${inr(minPrice)}`}.
           </p>
-          <form
-            onSubmit={(e) => { e.preventDefault(); goList(); }}
-            className="mx-auto mt-8 flex w-[min(640px,100%)] items-center gap-2.5 rounded-xl bg-card py-2 pl-4.5 pr-2 shadow-[0_20px_50px_-20px_rgb(120_40_0/0.35)]"
-          >
-            <svg className="size-5 shrink-0 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Try integrals, vectors, P&C…" aria-label="Search chapters" className="h-full min-w-0 flex-1 bg-transparent py-2.5 text-[17px] text-foreground outline-none placeholder:text-muted-foreground" />
-            <button className="shrink-0 rounded-lg bg-primary px-5 py-3 text-[15px] font-bold text-primary-foreground transition hover:brightness-108">Search</button>
-          </form>
+          <ChapterSearch chapters={chapters} q={q} setQ={setQ} onSeeAll={goList} />
           {popular.length > 0 && (
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2 max-sm:[&>button:nth-of-type(n+3)]:hidden">
               <span className="text-[13px] text-secondary-foreground">Popular:</span>
@@ -89,23 +84,36 @@ export function ChaptersView({ chapters, peek, bundles, initial }: { chapters: C
             eyebrow="Highest JEE weightage"
             dot="gold"
             title={<>Most marks for your <Mark>time</Mark>.</>}
-            lead={`These ${top5.length} chapters carry the most weight in JEE Main. Short on time? Start here.`}
+            lead="The chapters that carry the most weight across recent JEE Main papers. Short on time? Start here."
           />
+          <p className="mt-3 text-center text-sm text-muted-foreground">
+            New to JEE? Read the <Link href="/jee-exam" className="font-bold text-primary underline underline-offset-[3px]">JEE 2027 exam guide</Link>: dates, pattern and syllabus.
+          </p>
           <div className="no-scrollbar mx-auto mt-10 w-[min(1240px,calc(100%-var(--gutter)*2))] overflow-x-auto overflow-y-hidden overscroll-x-contain px-1 pb-5 pt-6">
-            <div className="mx-auto flex w-max gap-2">
+            <div className="mx-auto flex w-max gap-4">
             {top5.map((c, i) => (
-              <Link key={c.id} href={`/chapter/${c.slug}`} className="flex shrink-0 items-end text-white">
-                <span aria-hidden className="-mr-6.5 select-none text-[120px] font-black leading-[0.78] tracking-[-0.06em] text-transparent [-webkit-text-stroke:3px_var(--muted-foreground)] tablet:text-[180px]">
-                  {i + 1}
+              <Link key={c.id} href={`/chapter/${c.slug}`} className="relative flex w-[232px] shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card p-5 text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.04),0_24px_48px_-38px_rgb(80_20_0/0.4)] transition duration-300 ease-mf hover:-translate-y-1 hover:border-primary/40">
+                <span aria-hidden className={cx("absolute -right-1 -top-1 whitespace-nowrap font-black leading-none text-primary/10", cleanSymbol(c.symbol).length > 2 ? "text-[48px]" : "text-[84px]")}><MathSymbol symbol={cleanSymbol(c.symbol)} /></span>
+                <span className="grid size-8 place-items-center rounded-lg bg-foreground text-sm font-extrabold text-card">{i + 1}</span>
+                <span className="mt-4 block text-[40px] font-black leading-none tracking-[-0.04em] text-primary tabular-nums">{c.jeeWeightage}%</span>
+                <span className="mt-1 block text-xs font-bold uppercase tracking-[0.06em] text-muted-foreground">JEE Main weightage</span>
+                <span aria-hidden className="mt-3 block h-1 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-primary" style={{ width: `${(c.jeeWeightage / top5[0].jeeWeightage) * 100}%` }} /></span>
+                <span className="mt-4 block text-[17px] font-extrabold leading-[1.2] tracking-[-0.02em]">{c.title}</span>
+                {c.formula && (
+                  // rendered on the server by chapterFormulas from our own list
+                  <span aria-hidden className="mt-3 block overflow-hidden whitespace-nowrap rounded-lg bg-muted px-3 py-2.5 text-[13px]" dangerouslySetInnerHTML={{ __html: c.formula }} />
+                )}
+                <span className="mt-4 block text-xs font-bold uppercase tracking-[0.06em] text-muted-foreground">Focus on</span>
+                <span className="mt-2 mb-4 flex flex-col gap-1.5">
+                  {c.focus.map((f) => (
+                    <span key={f} className="flex items-start gap-2 text-[13px] font-semibold leading-[1.3] text-secondary-foreground">
+                      <CheckIcon className="mt-0.5 size-3 shrink-0 text-primary" strokeWidth={3.5} /> {f}
+                    </span>
+                  ))}
                 </span>
-                <span className="relative block aspect-[2/3] w-[130px] overflow-hidden rounded-xl shadow-[0_16px_32px_-16px_rgb(0_0_0/0.45)] transition-transform duration-300 hover:-translate-y-1.5 tablet:w-[170px]" style={{ background: `linear-gradient(155deg, ${c.coverFrom}, ${c.coverTo})` }}>
-                  <span className={cx("absolute -right-2.5 top-1 whitespace-nowrap font-black leading-none text-white/20", c.symbol.length > 2 ? "text-[56px]" : "text-[96px]")}>{c.symbol}</span>
-                  <span className="absolute inset-0 bg-gradient-to-b from-transparent from-35% to-black/85" />
-                  <span className="absolute left-2.5 top-2.5 rounded bg-white px-1.5 py-0.5 text-xs font-extrabold text-black">{c.jeeWeightage}% of JEE</span>
-                  <span className="absolute inset-x-3 bottom-3">
-                    <span className="block text-[15px] font-extrabold leading-[1.15]">{c.title}</span>
-                    <span className="mt-1 block text-xs opacity-80">Class {c.classLevel} · {inr(c.price)}</span>
-                  </span>
+                <span className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3 text-[13px]">
+                  <span className="text-muted-foreground">Class {c.classLevel} · {inr(c.price)}</span>
+                  <span className="font-extrabold text-primary">Start →</span>
                 </span>
               </Link>
             ))}
@@ -267,23 +275,35 @@ export function ChaptersView({ chapters, peek, bundles, initial }: { chapters: C
 function HeroPeek({ peek }: { peek: Peek }) {
   const free = peek.parts.find((p) => p.isFreePreview);
   const shown = peek.parts.slice(0, 3);
+  // An uploaded thumbnail is shown whole (16:9) with the title under it, so its own text is never cut off.
+  const fit = !!peek.coverImage;
+  // On an uploaded thumbnail these would cover its corner, so they move into the title bar under it.
+  const labels = (
+    <div className={cx("flex gap-2", fit ? "mb-2" : "absolute left-3 top-3 tablet:left-5.5 tablet:top-5")}>
+      <span className={cx("rounded-md px-2 py-1 text-xs font-bold uppercase tracking-[0.08em]", fit ? "bg-white/15" : "bg-black/35")}>Class {peek.classLevel}</span>
+      {free && <span className="rounded-md bg-white px-2 py-1 text-xs font-bold uppercase tracking-[0.06em] text-black">Free preview</span>}
+    </div>
+  );
   return (
-    <div className="relative mx-auto mt-14 -mb-[150px] grid h-[420px] w-[min(980px,calc(100%-var(--gutter)*2))] overflow-hidden rounded-xl border-[6px] border-foreground bg-card shadow-[0_40px_80px_-30px_rgb(80_20_0/0.45)] tablet:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+    <div className={cx("relative mx-auto mb-4 mt-10 grid w-[min(980px,calc(100%-var(--gutter)*2))] overflow-hidden rounded-xl border-[6px] border-foreground bg-card shadow-[0_40px_80px_-30px_rgb(80_20_0/0.45)] tablet:mt-14 tablet:-mb-[150px] tablet:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]", !fit && "tablet:h-[420px]")}>
       <div className="relative overflow-hidden text-white" style={{ background: `linear-gradient(125deg, ${peek.coverFrom}, ${peek.coverTo})` }}>
-        <div className="absolute -right-5 top-1/2 -translate-y-1/2 whitespace-nowrap text-[300px] font-black leading-none text-white/14">{peek.symbol}</div>
-        <div className="absolute inset-0 bg-gradient-to-r from-black/55 to-transparent to-70%" />
-        <div className="absolute left-5.5 top-5 flex gap-2">
-          <span className="rounded-md bg-black/35 px-2 py-1 text-xs font-bold uppercase tracking-[0.08em]">Class {peek.classLevel}</span>
-          {free && <span className="rounded-md bg-white px-2 py-1 text-xs font-bold uppercase tracking-[0.06em] text-black">Free preview</span>}
-        </div>
+        {/* Phones always show the whole 16:9 thumbnail with the title under it; wider screens do too when there's an
+            uploaded thumbnail, and overlay the title on the gradient poster when there isn't. */}
+        <div className={cx("relative aspect-video", !fit && "tablet:absolute tablet:inset-0 tablet:aspect-auto")}>
+        {peek.coverImage ? <PosterImage src={peek.coverImage} sizes="(max-width: 1000px) 100vw, 570px" /> : <div className="absolute -right-5 top-1/2 -translate-y-1/2 whitespace-nowrap text-[300px] font-black leading-none text-white/14">{peek.symbol}</div>}
+        {!fit && <div className="absolute inset-0 bg-gradient-to-r from-black/55 to-transparent to-70%" />}
+        <HoverClip chapterId={peek.id} />
+        {!fit && labels}
         {free && (
-          <Link href={`/learn/${peek.slug}?part=${free.order}`} aria-label={`Watch Part ${free.order} of ${peek.title} free`} className="absolute left-1/2 top-[38%] grid size-18 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white text-primary shadow-[0_0_0_12px_rgb(255_255_255/0.16)] transition hover:scale-[1.06]">
+          <Link href={`/learn/${peek.slug}?part=${free.order}`} aria-label={`Watch Part ${free.order} of ${peek.title} free`} className={cx("absolute left-1/2 top-1/2 grid size-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white text-primary shadow-[0_0_0_12px_rgb(255_255_255/0.16)] transition hover:scale-[1.06] tablet:size-18", !fit && "tablet:top-[38%]")}>
             <PlayIcon className="size-6" />
           </Link>
         )}
-        <div className="absolute inset-x-5.5 top-[200px] text-left">
+        </div>
+        <div className={cx("relative bg-foreground p-4 text-left", !fit && "tablet:absolute tablet:inset-x-5.5 tablet:top-[200px] tablet:bg-transparent tablet:p-0")}>
+          {fit && labels}
           {free && <div className="text-[13px] font-semibold opacity-85">Part {free.order} · {free.title}</div>}
-          <div className="mt-1 text-[30px] font-extrabold tracking-[-0.03em]">{peek.title}</div>
+          <div className={cx("mt-1 text-[22px] font-extrabold tracking-[-0.03em]", !fit && "tablet:text-[30px]")}>{peek.title}</div>
         </div>
       </div>
       <div className="hidden flex-col gap-2.5 p-5 text-left tablet:flex">
@@ -310,6 +330,99 @@ function HeroPeek({ peek }: { peek: Peek }) {
           {peek.mrp > peek.price && <span className="text-[13px] text-muted-foreground line-through">{inr(peek.mrp)}</span>}
         </div>
       </div>
+    </div>
+  );
+}
+
+// "&" and "and" read the same, and every word typed must appear in the title ("int calc" finds Integral Calculus).
+function matchesChapter(title: string, q: string) {
+  const norm = (t: string) => t.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9 ]/g, " ");
+  const words = norm(q).split(/\s+/).filter(Boolean);
+  const t = norm(title);
+  return words.every((w) => t.includes(w));
+}
+
+// The hero search: results appear under the box as you type, without pressing Enter or scrolling. Picking one opens
+// the chapter; "See all" scrolls to the filtered list below. Arrow keys move through the results, Enter opens one.
+function ChapterSearch({ chapters, q, setQ, onSeeAll }: { chapters: CardChapter[]; q: string; setQ: (q: string) => void; onSeeAll: () => void }) {
+  const router = useRouter();
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const all = q.trim() ? chapters.filter((c) => matchesChapter(c.title, q)) : [];
+  const hits = all.slice(0, 6);
+  const show = open && !!q.trim();
+  const go = (c: CardChapter) => router.push(`/chapter/${c.slug}`);
+  // One "search" event per pause in typing, with how many chapters matched.
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) return;
+    const t = setTimeout(() => track("search", `${term.slice(0, 60)} (${chapters.filter((c) => matchesChapter(c.title, term)).length})`), 1200);
+    return () => clearTimeout(t);
+  }, [q, chapters]);
+
+  return (
+    <div
+      ref={box}
+      className="relative z-20 mx-auto mt-8 w-[min(640px,100%)] text-left"
+      onBlur={(e) => { if (!box.current?.contains(e.relatedTarget)) setOpen(false); }}
+    >
+      <form
+        role="search"
+        onSubmit={(e) => { e.preventDefault(); if (hits[active]) go(hits[active]); else { setOpen(false); onSeeAll(); } }}
+        className="flex items-center gap-2.5 rounded-xl bg-card py-2 pl-4.5 pr-2 shadow-[0_20px_50px_-20px_rgb(120_40_0/0.35)]"
+      >
+        <svg className="size-5 shrink-0 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        <input
+          value={q}
+          onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(-1); }}
+          onFocus={() => setOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((a) => Math.min(hits.length - 1, a + 1)); }
+            if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(-1, a - 1)); }
+            if (e.key === "Escape") setOpen(false);
+          }}
+          placeholder="Search a chapter: integrals, vectors…"
+          aria-label="Search chapters"
+          role="combobox"
+          aria-expanded={show}
+          aria-controls={`${id}-list`}
+          aria-autocomplete="list"
+          aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
+          className="h-full min-w-0 flex-1 bg-transparent py-2.5 text-[17px] text-foreground outline-none placeholder:text-muted-foreground"
+        />
+        {q && <button type="button" onClick={() => { setQ(""); setActive(-1); }} aria-label="Clear search" className="tap relative grid size-6 shrink-0 place-items-center rounded-full bg-muted text-sm leading-none text-muted-foreground hover:text-foreground">×</button>}
+        <button className="shrink-0 rounded-lg bg-primary px-5 py-3 text-[15px] font-bold text-primary-foreground transition hover:brightness-108">Search</button>
+      </form>
+      {show && (
+        <div className="absolute inset-x-0 top-full mt-2 overflow-hidden rounded-xl border border-border bg-card shadow-[0_30px_60px_-20px_rgb(80_20_0/0.35)]">
+          <ul id={`${id}-list`} role="listbox" aria-label="Matching chapters">
+            {hits.map((c, i) => (
+              <li key={c.id} id={`${id}-${i}`} role="option" aria-selected={i === active}>
+                <Link
+                  href={`/chapter/${c.slug}`}
+                  onMouseEnter={() => setActive(i)}
+                  className={cx("flex min-h-12 items-center gap-3 px-4 py-2.5 text-foreground", i === active ? "bg-selected" : "hover:bg-muted")}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-bold">{c.title}</span>
+                    <span className="block text-xs text-muted-foreground">Class {c.classLevel} · {c.partsCount} parts{c.free ? " · Free preview" : ""}</span>
+                  </span>
+                  <span className="shrink-0 text-sm font-bold">{c.owned ? "Owned" : inr(c.price)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {hits.length ? (
+            <button type="button" onClick={() => { setOpen(false); onSeeAll(); }} className="flex min-h-11 w-full items-center justify-center border-t border-border text-sm font-bold text-primary hover:bg-muted">
+              See all {all.length} result{all.length === 1 ? "" : "s"} below
+            </button>
+          ) : (
+            <p className="px-4 py-4 text-sm text-muted-foreground">No chapter matches “{q.trim()}”. Try a shorter word.</p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

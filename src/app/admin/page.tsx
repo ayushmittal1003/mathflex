@@ -47,7 +47,7 @@ export default async function Dashboard() {
   const setup = [
     { ok: cashfreeConfigured() && cashfreeMode() === "production", label: "Live Cashfree payments", href: "/admin/settings", fix: cashfreeConfigured() ? "Cashfree is in sandbox mode (no real money). Set CASHFREE_ENV=production to go live" : "Add CASHFREE_APP_ID and CASHFREE_SECRET_KEY" },
     { ok: bunnyConfigured(), label: "Bunny Stream video hosting", href: "/admin/video-hosting", fix: "Add Bunny keys to upload lectures" },
-    { ok: claudeConfigured(), label: "FlexCare AI answers", href: "/admin/flexcare", fix: "Add ANTHROPIC_API_KEY (FAQ-only mode now)" },
+    { ok: claudeConfigured(), label: "MathMate AI answers", href: "/admin/flexcare", fix: "Add ANTHROPIC_API_KEY (FAQ-only mode now)" },
   ];
 
   return (
@@ -82,7 +82,7 @@ export default async function Dashboard() {
         <Stat label="Student success · 7 days" value={practiced7 ? `${Math.round((correct7 / practiced7) * 100)}%` : "–"} sub="share of answers correct" />
         <Stat label="Questions in the bank" value={questionCount.toLocaleString("en-IN")} sub="published" />
       </div>
-      {money && <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
+      {money && <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.5fr_1fr]">
         <Card title="Daily revenue · last 30 days"><Bars data={series} format="inr" /></Card>
         <Card title="Best sellers">
           <ul className="space-y-3 text-sm">
@@ -97,12 +97,12 @@ export default async function Dashboard() {
           </ul>
         </Card>
       </div>}
-      <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.5fr_1fr]">
         {allow("orders") && <Card title="Recent orders" action={<Link href="/admin/orders" className="text-sm font-bold text-brand">All orders</Link>}>
           <ul className="divide-y divide-border text-sm">
             {recent.map((o) => (
               <li key={o.id} className="flex items-center gap-3 py-2.5">
-                <span className="min-w-0 flex-1 truncate"><span className="font-semibold">{o.user.name}</span> <span className="text-muted">· {o.orderNo}</span></span>
+                <span className="min-w-0 flex-1 truncate"><span className="font-semibold">{o.user?.name ?? "Guest"}</span> <span className="text-muted">· {o.orderNo}</span></span>
                 <Badge tone={o.status === "PAID" ? "ok" : o.status === "PENDING" ? "gold" : "bad"}>{o.status}</Badge>
                 <span className="w-16 text-right font-bold">{inr(o.total)}</span>
               </li>
@@ -113,7 +113,7 @@ export default async function Dashboard() {
         <Card title="Needs attention">
           <ul className="space-y-3 text-sm">
             {allow("mentorship") && <li><Link href="/admin/mentorship" className="flex justify-between"><span>Mentorship calls to schedule</span><Badge tone={pendingCalls ? "gold" : "muted"}>{pendingCalls}</Badge></Link></li>}
-            {allow("flexcare") && <li><Link href="/admin/flexcare" className="flex justify-between"><span>FlexCare questions this week</span><Badge>{chats7}</Badge></Link></li>}
+            {allow("flexcare") && <li><Link href="/admin/flexcare" className="flex justify-between"><span>MathMate questions this week</span><Badge>{chats7}</Badge></Link></li>}
             {allow("questions") && <li><Link href="/admin/questions?flag=key" className="flex justify-between"><span>Questions to review (answer key)</span><Badge tone="gold">Review</Badge></Link></li>}
             {allow("audit") && <li><Link href="/admin/audit" className="flex justify-between"><span>Admin changes today</span><Badge>{changesToday}</Badge></Link></li>}
           </ul>

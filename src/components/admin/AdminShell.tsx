@@ -4,7 +4,9 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
   LayoutDashboard, BookOpen, ListChecks, Layers, Ticket, Megaphone, Receipt, Users, PhoneCall, Bot, Settings, Menu, X, ExternalLink, Video,
-  KeyRound, ShieldCheck, ScrollText, UserCog,
+  KeyRound, ShieldCheck, ScrollText, UserCog, Gift, BarChart3,
+  LayoutTemplate, Inbox, Zap,
+  Share2,
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/site/ThemeToggle";
@@ -12,7 +14,7 @@ import { ROLE_LABEL, type Permission, type StaffRole } from "@/lib/permissions";
 
 type Item = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; perm: Permission };
 const NAV: { group: string; items: Item[] }[] = [
-  { group: "", items: [{ href: "/admin", label: "Dashboard", icon: LayoutDashboard, perm: "dashboard" }] },
+  { group: "", items: [{ href: "/admin", label: "Dashboard", icon: LayoutDashboard, perm: "dashboard" }, { href: "/admin/analytics", label: "Analytics", icon: BarChart3, perm: "dashboard" }] },
   { group: "Content", items: [
     { href: "/admin/chapters", label: "Chapters & content", icon: BookOpen, perm: "content" },
     { href: "/admin/questions", label: "Question bank", icon: ListChecks, perm: "questions" },
@@ -23,12 +25,17 @@ const NAV: { group: string; items: Item[] }[] = [
     { href: "/admin/students", label: "Students", icon: Users, perm: "students" },
     { href: "/admin/access", label: "Grant access", icon: KeyRound, perm: "access" },
     { href: "/admin/mentorship", label: "Mentorship calls", icon: PhoneCall, perm: "mentorship" },
-    { href: "/admin/flexcare", label: "FlexCare chatbot", icon: Bot, perm: "flexcare" },
+    { href: "/admin/rewards", label: "Rewards", icon: Gift, perm: "students" },
+    { href: "/admin/arena", label: "Brain Arena", icon: Zap, perm: "arena" },
+    { href: "/admin/flexcare", label: "MathMate chatbot", icon: Bot, perm: "flexcare" },
   ] },
   { group: "Commerce & marketing", items: [
+    { href: "/admin/leads", label: "Leads & enquiries", icon: Inbox, perm: "leads" },
     { href: "/admin/orders", label: "Orders & payments", icon: Receipt, perm: "orders" },
     { href: "/admin/coupons", label: "Coupons", icon: Ticket, perm: "coupons" },
     { href: "/admin/banners", label: "Banners & popups", icon: Megaphone, perm: "banners" },
+    { href: "/admin/home", label: "Home page", icon: LayoutTemplate, perm: "banners" },
+    { href: "/admin/social", label: "Social media", icon: Share2, perm: "social" },
   ] },
   { group: "Team & audit", items: [
     { href: "/admin/team", label: "Team & roles", icon: ShieldCheck, perm: "team" },
@@ -81,7 +88,7 @@ export function AdminShell({ name, role, permissions, children }: { name: string
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-black/50" onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-72 overflow-y-auto bg-surface pt-[env(safe-area-inset-top)]">
-            <div className="flex items-center justify-between p-4"><Logo size={26} /><button onClick={() => setOpen(false)} aria-label="Close"><X /></button></div>
+            <div className="flex items-center justify-between p-4"><Logo size={26} /><button onClick={() => setOpen(false)} aria-label="Close" className="grid size-10 place-items-center"><X /></button></div>
             {nav}
           </aside>
         </div>

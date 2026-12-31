@@ -68,7 +68,7 @@
 
   /* Website (v2) tokens */
   --wash: oklch(0.975 0.012 50);       /* warm base of the framed hero wash */
-  --ok-tint: oklch(0.965 0.032 149);   /* light green: pricing sections and the green hero wash. Pair with ok-strong text */
+  --ok-tint: oklch(0.965 0.032 149);   /* light green tint. Not used for pricing (see design.md). Pair with ok-strong text */
   --highlight: color-mix(in oklab, var(--brand-2) 16%, var(--card)); /* highlight box on white */
   --selected: color-mix(in oklab, var(--primary) 6%, var(--card));   /* chosen option / own row */
 
@@ -149,10 +149,10 @@
 :root { --gutter: 1rem; }
 @media (min-width: 47.5rem) { :root { --gutter: 1.5rem; } }
 
-/* iOS zooms the page when a field under 16px gets focus, so every text field on the public site is
-   16px on phones. This is plain (unlayered) CSS on purpose: it beats size utilities like text-sm. */
+/* iOS zooms the page when a field under 16px gets focus, so every text field (public site and admin)
+   is 16px on phones. This is plain (unlayered) CSS on purpose: it beats size utilities like text-sm. */
 @media (max-width: 47.49rem) {
-  .site-light :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]), select, textarea) { font-size: 16px; }
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]), select, textarea) { font-size: 16px; }
 }
 
 @theme inline {
@@ -244,6 +244,10 @@
   --breakpoint-tablet: 47.5rem; /* 760px: design.md §6 single-column switch */
 }
 
+@keyframes mf-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
 @keyframes mfrise {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: none; }
@@ -435,3 +439,37 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* Brain Arena: the Mathflex look (site tokens), with a few arena-only names so the game code
+   reads clearly. --a-blue/--a-violet are the brand gradient ends (white text passes on both). */
+.arena {
+  color-scheme: light;
+  --a-bg: color-mix(in oklab, var(--muted) 55%, var(--card));
+  --a-panel: var(--card);
+  --a-panel-2: var(--muted);
+  --a-line: var(--border);
+  --a-text: var(--foreground);
+  --a-muted: var(--muted-foreground);
+  --a-blue: var(--primary);
+  --a-violet: oklch(0.6 0.2 38);
+  --a-cyan: var(--primary);
+  --a-ok: var(--ok);
+  --a-bad: var(--destructive);
+  --a-gold: oklch(0.58 0.14 70);
+  --a-soft: color-mix(in oklab, var(--foreground) 6%, transparent);
+  background: var(--a-bg);
+  color: var(--a-text);
+}
+.arena :where(a, button, input, select, [tabindex]):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.arena-grid {
+  background-image: linear-gradient(rgb(0 0 0 / 0.035) 1px, transparent 1px), linear-gradient(90deg, rgb(0 0 0 / 0.035) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+@keyframes arena-ok { 0% { box-shadow: 0 0 0 0 rgb(52 211 153 / 0.55); } 100% { box-shadow: 0 0 0 18px rgb(52 211 153 / 0); } }
+@keyframes arena-bad { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+@keyframes arena-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes arena-count { from { opacity: 0; transform: scale(1.6); } 30% { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.85); } }
+.animate-arena-ok { animation: arena-ok 0.45s ease-out; }
+.animate-arena-bad { animation: arena-bad 0.3s ease-in-out; }
+.animate-arena-in { animation: arena-in 0.22s ease-out both; }
+.animate-arena-count { animation: arena-count 0.95s ease-out both; }

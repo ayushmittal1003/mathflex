@@ -1,3 +1,4 @@
+import { PosterImage } from "@/components/site/web/PosterImage";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
@@ -6,7 +7,7 @@ import { getSettings } from "@/lib/settings";
 import { getCatalog } from "@/lib/catalog";
 import { isStaff } from "@/lib/permissions";
 import { inr, pctOff, validity } from "@/lib/format";
-import { courseFaqs, fillFaq, instructor, instructorNames } from "@/lib/site-content";
+import { courseFaqs, fillFaq, instructor, instructorNames, mentorProfile } from "@/lib/site-content";
 import { WashHero } from "@/components/site/web/WashHero";
 import { CheckIcon, Mark, posterBg } from "@/components/site/web/primitives";
 import { AddToCartButton, BuyNow } from "@/components/site/web/CartButtons";
@@ -19,6 +20,7 @@ import { CtaBand } from "@/components/site/web/CtaBand";
 import { buildMetadata, stripHtml } from "@/lib/seo/metadata";
 import { getCourseSeo } from "@/lib/seo/queries";
 import { JsonLd } from "@/components/seo/JsonLd";
+import { MetaViewContent } from "@/components/site/web/MetaViewContent";
 import * as schema from "@/lib/seo/schema";
 import { Breadcrumbs } from "@/components/site/web/Breadcrumbs";
 
@@ -92,6 +94,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
 
   return (
     <>
+      <MetaViewContent id={v.id} name={v.title} value={v.price} kind="course" />
       {course.isPublished && (
         <JsonLd
           data={schema.course({
@@ -163,14 +166,14 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
 
           {/* Course cover: the chapters it contains, stacked. */}
           <div className="order-1 min-w-0 flex-[1.1_1_360px] min-[900px]:order-2">
-            <div className="relative aspect-[16/11] overflow-hidden rounded-xl text-white shadow-[0_40px_80px_-30px_rgb(80_20_0/0.5)]" style={posterBg(course.coverFrom, course.coverTo)}>
+            <div className="relative aspect-[16/11] max-h-[380px] w-full overflow-hidden rounded-xl text-white shadow-[0_40px_80px_-30px_rgb(80_20_0/0.5)]" style={posterBg(course.coverFrom, course.coverTo)}>
               <span aria-hidden className="absolute -right-4 top-1/2 -translate-y-1/2 text-[clamp(220px,26vw,340px)] font-black leading-none text-white/14">Σ</span>
               <span className="absolute left-5 top-5 rounded-md bg-white px-2 py-1 text-xs font-extrabold uppercase tracking-[0.06em] text-black">Complete course</span>
               <div className="absolute inset-x-5 bottom-5">
                 <div className="flex -space-x-3">
                   {v.chapters.slice(0, 6).map((c) => (
-                    <span key={c.id} className={cx("grid size-14 place-items-center rounded-xl border-2 border-white/80 font-black shadow-[0_8px_18px_-8px_rgb(0_0_0/0.5)]", c.symbol.length > 2 ? "text-xs" : "text-lg")} style={posterBg(c.coverFrom, c.coverTo)}>
-                      {c.symbol}
+                    <span key={c.id} className={cx("relative grid size-14 place-items-center overflow-hidden rounded-xl border-2 border-white/80 font-black shadow-[0_8px_18px_-8px_rgb(0_0_0/0.5)]", c.symbol.length > 2 ? "text-xs" : "text-lg")} style={posterBg(c.coverFrom, c.coverTo)}>
+                      {c.coverImage ? <PosterImage src={c.coverImage} sizes="56px" /> : c.symbol}
                     </span>
                   ))}
                   {v.chapters.length > 6 && <span className="grid size-14 place-items-center rounded-xl border-2 border-white/80 bg-black/35 text-sm font-extrabold backdrop-blur">+{v.chapters.length - 6}</span>}
@@ -232,8 +235,8 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                     const pct = p?.owned ? p.progress : 0;
                     return (
                       <Link key={r.id} href={owned ? `/learn/${r.slug}` : `/chapter/${r.slug}`} className="flex min-h-[100px] items-center gap-4 rounded-xl border border-border bg-card px-5 py-4 text-foreground transition duration-300 hover:-translate-y-[3px] hover:shadow-[0_18px_34px_-22px_rgb(80_20_0/0.45)]">
-                        <span className={cx("grid size-14 shrink-0 place-items-center rounded-xl font-black tracking-[-0.03em] text-white shadow-[0_6px_14px_-8px_rgb(0_0_0/0.4)]", r.symbol.length > 2 ? "text-[13px]" : "text-lg")} style={posterBg(r.coverFrom, r.coverTo)}>
-                          {r.symbol}
+                        <span className={cx("relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl font-black tracking-[-0.03em] text-white shadow-[0_6px_14px_-8px_rgb(0_0_0/0.4)]", r.symbol.length > 2 ? "text-[13px]" : "text-lg")} style={posterBg(r.coverFrom, r.coverTo)}>
+                          {r.coverImage ? <PosterImage src={r.coverImage} sizes="56px" /> : r.symbol}
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="line-clamp-2 text-base font-bold leading-[1.3] tracking-[-0.01em]">{r.title}</span>
@@ -266,8 +269,8 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
           <div className="min-w-0 flex-[1_1_300px]">
             <div className="text-xs font-extrabold uppercase tracking-[0.1em] text-muted-foreground">Taught by</div>
             <div className="mt-1.5 text-[clamp(26px,3vw,34px)] font-extrabold tracking-[-0.035em]">{names.full}</div>
-            <div className="text-[15px] font-semibold text-secondary-foreground">{instructor.title}</div>
-            <p className="mt-3 max-w-[560px] text-[15px] leading-[1.6] text-secondary-foreground">{names.short} {instructor.bio}</p>
+            <div className="text-[15px] font-semibold text-secondary-foreground">{mentorProfile(settings).title}</div>
+            <p className="mt-3 max-w-[560px] text-[15px] leading-[1.6] text-secondary-foreground">{names.short} {mentorProfile(settings).bio}</p>
           </div>
         </div>
       </section>
