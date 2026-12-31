@@ -7,7 +7,7 @@ import { ChevronDown, ExternalLink, FileText } from "lucide-react";
 import { db } from "@/lib/db";
 import { bunnyConfigured } from "@/lib/video";
 import { claudeConfigured } from "@/lib/flexcare";
-import { directUploads } from "@/lib/storage";
+import { blobEnabled } from "@/lib/storage";
 import { Card, Field, PageHeader, Toggle, SubmitButton, Badge } from "@/components/admin/ui";
 import { ConfirmButton, ActionButton } from "@/components/admin/ConfirmButton";
 import { VideoField } from "@/components/admin/VideoField";
@@ -235,8 +235,8 @@ function QuestionsTab({ chapter, parts, questions, partFilter, typeFilter }: { c
     <div className="space-y-4">
       <p className="text-sm text-muted">DPPs and PYQs belong to the whole chapter. Students practise them from the chapter&apos;s practice page, with instant answers or in exam mode.</p>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Upload DPPs"><FileQuestionImport chapterId={chapter.id} kind="DPP" aiOn={ai} direct={directUploads()} /></Card>
-        <Card title="Upload PYQs"><FileQuestionImport chapterId={chapter.id} kind="PYQ" aiOn={ai} direct={directUploads()} /></Card>
+        <Card title="Upload DPPs"><FileQuestionImport chapterId={chapter.id} kind="DPP" aiOn={ai} direct={blobEnabled()} /></Card>
+        <Card title="Upload PYQs"><FileQuestionImport chapterId={chapter.id} kind="PYQ" aiOn={ai} direct={blobEnabled()} /></Card>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
@@ -317,7 +317,7 @@ function NotesTab({ chapter, resources }: { chapter: Chapter; resources: Resourc
   return (
     <div className="space-y-4">
       <Card title="Upload handwritten notes, short notes, formula sheets or mind maps">
-        <ResourceUploader chapterId={chapter.id} direct={directUploads()} />
+        <ResourceUploader chapterId={chapter.id} direct={blobEnabled()} />
       </Card>
       {resources.map((r) => (
         <details key={r.id} className="card group overflow-hidden">
