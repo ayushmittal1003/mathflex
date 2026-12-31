@@ -19,7 +19,7 @@ export function TrendChart({ labels, current, previous, name }: { labels: string
   const y = (v: number) => H - (v / nice) * H;
   const line = (vals: number[]) => vals.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
   const area = `${line(current)}L${x(current.length - 1)},${H}L${x(0)},${H}Z`;
-  const day = (s: string) => new Date(`${s}T00:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  const day = (s: string) => new Date(`${s}T00:00:00+05:30`).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
   const pick = (clientX: number) => {
     const r = box.current?.getBoundingClientRect();
     if (!r || !labels.length) return;
