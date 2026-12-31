@@ -2,10 +2,11 @@
 import { useActionState, useState } from "react";
 import { UploadCloud } from "lucide-react";
 import { uploadResource, registerUploadedResource } from "@/app/admin/actions";
+import { uploadDirect } from "./direct-upload";
 
 type Result = { error: string } | { ok: true; extracted: boolean } | undefined;
 
-// `direct` = storage is Vercel Blob: the browser uploads the file straight to Blob
+// `direct` = cloud storage (R2 or Vercel Blob): the browser uploads the file straight to storage
 // (no 4.5 MB serverless limit), then we register it. Otherwise the file goes
 // through the server action to local disk.
 export function ResourceUploader({ chapterId, direct }: { chapterId: string; direct: boolean }) {
@@ -18,16 +19,9 @@ export function ResourceUploader({ chapterId, direct }: { chapterId: string; dir
     const ext = (file.name.split(".").pop() ?? "").toLowerCase();
     if (!["pdf", "png", "jpg", "jpeg", "webp"].includes(ext)) return { error: "Upload a PDF, PNG, JPG or WEBP." };
     try {
-      const { upload } = await import("@vercel/blob/client");
       const key = `resources/${crypto.randomUUID()}.${ext}`;
       setPct(0);
-      await upload(key, file, {
-        access: "private",
-        handleUploadUrl: "/api/admin/blob-upload",
-        contentType: file.type,
-        multipart: file.size > 8 * 1024 * 1024,
-        onUploadProgress: ({ percentage }) => setPct(Math.round(percentage)),
-      });
+      await uploadDirect(key, file, file.type, setPct);
       setPct(null);
       return registerUploadedResource({
         key,

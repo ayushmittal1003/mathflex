@@ -1,5 +1,6 @@
 "use client";
 import Image, { type ImageLoader } from "next/image";
+import { useState } from "react";
 import { cx } from "./ui";
 
 // Uploaded thumbnails are resized by our own file route (/api/files/...?w=), not Vercel's image
@@ -12,6 +13,9 @@ const loader: ImageLoader = ({ src, width }) => {
 };
 
 // The thumbnail uploaded for a chapter or part, filling its poster. The poster must be positioned.
+// If the file can't be loaded it hides itself, so the poster's gradient shows instead of a broken icon.
 export function PosterImage({ src, sizes, className }: { src: string; sizes: string; className?: string }) {
-  return <Image src={src} alt="" fill sizes={sizes} loader={loader} className={cx("object-cover", className)} />;
+  const [failed, setFailed] = useState<string | null>(null);
+  if (failed === src) return null;
+  return <Image src={src} alt="" fill sizes={sizes} loader={loader} onError={() => setFailed(src)} className={cx("object-cover", className)} />;
 }

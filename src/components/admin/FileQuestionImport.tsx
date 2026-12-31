@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { uploadDirect } from "./direct-upload";
 import { MathText } from "@/components/MathText";
 import { useActionState, useState, useTransition, startTransition } from "react";
 import { commitQuestionDrafts, previewQuestionFile, type PreviewState } from "@/app/admin/questions/import-actions";
@@ -30,7 +31,7 @@ function ExamChip({ exam }: { exam: string }) {
 // Questions belong to the whole chapter (not a part). `kind` fixes the section: DPPs or PYQs.
 const MIME: Record<string, string> = { pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", txt: "text/plain", md: "text/markdown", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
 
-// `direct`: storage is Vercel Blob, so files go from the browser straight to storage (the server only
+// `direct`: cloud storage (R2 or Vercel Blob), so files go from the browser straight to storage (the server only
 // gets their keys). That avoids the 4.5 MB limit on requests to the server.
 export function FileQuestionImport({ chapterId, kind, aiOn, direct }: { chapterId: string; kind: "DPP" | "PYQ"; aiOn: boolean; direct: boolean }) {
   const [state, run, reading] = useActionState<PreviewState, FormData>(previewQuestionFile, undefined);
@@ -50,7 +51,6 @@ export function FileQuestionImport({ chapterId, kind, aiOn, direct }: { chapterI
     const fd = new FormData(form);
     if (direct) {
       try {
-        const { upload } = await import("@vercel/blob/client");
         for (const field of ["file", "solutions"] as const) {
           const f = fd.get(field);
           fd.delete(field);
@@ -60,13 +60,7 @@ export function FileQuestionImport({ chapterId, kind, aiOn, direct }: { chapterI
           if (f.size > 30 * 1024 * 1024) throw new Error(`“${f.name}” is over 30 MB. Split it into smaller files.`);
           const key = `resources/${crypto.randomUUID()}.${ext}`;
           setSending(`Uploading ${f.name}… 0%`);
-          await upload(key, f, {
-            access: "private",
-            handleUploadUrl: "/api/admin/blob-upload",
-            contentType: MIME[ext],
-            multipart: f.size > 8 * 1024 * 1024,
-            onUploadProgress: ({ percentage }) => setSending(`Uploading ${f.name}… ${Math.round(percentage)}%`),
-          });
+          await uploadDirect(key, f, MIME[ext], (pct) => setSending(`Uploading ${f.name}… ${pct}%`));
           fd.set(`${field}Key`, key);
           fd.set(`${field}Name`, f.name);
           fd.set(`${field}Type`, MIME[ext]);
